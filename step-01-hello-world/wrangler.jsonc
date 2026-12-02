@@ -1,0 +1,10 @@
+{
+  // Wrangler config for step 01. Each step deploys as its own Worker, so earlier steps stay live while graded.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-01",
+  "main": "src/index.ts",
+  // The day this step was created. No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-02",
+  // Turns on Workers Logs, so you can see each request in the Cloudflare dashboard.
+  "observability": { "enabled": true }
+}
