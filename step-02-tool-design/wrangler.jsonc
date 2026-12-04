@@ -1,0 +1,19 @@
+{
+  // Wrangler config for step 02. Each step deploys as its own Worker, so earlier steps stay live while graded.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-02",
+  "main": "src/index.ts",
+  // The day this step was created. No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-03",
+  // Turns on Workers Logs, so you can see each request in the Cloudflare dashboard.
+  "observability": { "enabled": true },
+  // The notes store. Code reads it as env.NOTES. The id comes from
+  // `npx wrangler kv namespace create NOTES`; KV namespace ids are public, so it is safe to commit.
+  // `npm run dev` and `npm test` use a local KV (Wrangler's default); the deployed Worker uses this namespace.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "d01b9f60160a4d00b535ef5774f47279"
+    }
+  ]
+}
