@@ -29,7 +29,7 @@ Live MCP URL: https://learn-mcp-step-03.abiha-dev.workers.dev/mcp
 ## Tool, resource or prompt for each feature
 - `create_note` and `delete_note` are tools because they write data.
 - `list_notes` is a tool because the model chooses the filters.
-- `get_note` is a tool that overlaps with the resource. I kept both. ✎ In my test, ChatGPT showed only the tools, with no resources or prompts.
+- `get_note` is a tool that overlaps with the resource. I kept both. In my test, ChatGPT showed only the tools, with no resources or prompts.
 - A note is a resource because it is fixed data with an address that someone attaches.
 - `summarize_notes` is a prompt because the user starts this repeated task.
 - Ideas for later: an `account://{name}/notes` resource, a `since` filter on `list_notes`, and turning the prompt into a skill in Step 10.
