@@ -1,0 +1,9 @@
+# Local values for `wrangler dev` go in .dev.vars (never committed; it is in .gitignore).
+# Copy this file to .dev.vars and fill in your own values.
+
+# A long random string you generate yourself. Never paste it into a chat or commit it.
+# The deployed Worker gets its own value with `npx wrangler secret put BETTER_AUTH_SECRET`.
+BETTER_AUTH_SECRET=replace-with-your-own-random-secret
+
+# Local origin, so tokens issued by `npm run dev` are for http://localhost:8787/mcp.
+BETTER_AUTH_URL=http://localhost:8787
