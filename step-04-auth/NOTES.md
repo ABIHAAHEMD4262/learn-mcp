@@ -44,18 +44,15 @@ With DCR, Claude or ChatGPT registers itself at the server's registration endpoi
 ## SSO vs Enterprise-Managed Authorization
 SSO means a person signs in with their company account (like Okta) instead of a new password. Enterprise-Managed Authorization goes further: the company admin approves apps centrally, so each person skips the separate sign-in and consent screens. I did not build either one. Better Auth does not support the ID-JAG part yet, so I only wrote about them, as the step says.
 
-## How each client showed it
-- **claude.ai:** [write: how you added the connector, signed in, allowed access, which tools you used, and what a second account saw] Screenshot: `claude.png`
-- **ChatGPT:** [write: how you added the connector, the consent screen, which tools you used] Screenshot: `chatgpt.png`
 
 ## Problems
 - `wrangler dev` crashed with "ZodLazy is not a constructor" because the bundle loaded zod in the wrong order. I fixed it with a `"zod/v4": "zod"` alias in `wrangler.jsonc`.
 - Better Auth's CLI can't reach D1, so the schema was generated from an in-memory SQLite copy (`scripts/auth-schema.config.ts`).
-- [write: anything else you hit, for example the network "fetch failed" error that went away on retry]
+
 
 ## Reflection
 - **What I learned:** I learned that DCR lets the client register itself, and why I picked it over CIMD (safer on Workers, no SSRF risk). I also learned that SSO means signing in with a company account, and that Enterprise-Managed Authorization lets the company admin approve apps so people skip the extra sign-in.
 - **What was hard and how I got past it:** The zod crash, and the schema generation because the CLI couldn't reach D1. Choosing between DCR and CIMD was also hard; I compared the safety and effort of each.
 - **What I will learn next on my own:** How relational databases work and how to connect a real business database to a remote MCP server.
 
-Video : [Coming]
+Youtube Video : https://youtu.be/m7kr-3FEG0Y
