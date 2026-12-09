@@ -1,0 +1,33 @@
+{
+  "name": "learn-mcp-step-05",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "wrangler types && tsc",
+    "test": "vitest run",
+    "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
+    "db:seed": "node --env-file=.dev.vars scripts/seed-company.ts"
+  },
+  "dependencies": {
+    "@better-auth/mcp": "1.7.29",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@neondatabase/serverless": "1.2.2",
+    "agents": "0.34.1",
+    "better-auth": "1.7.29",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.4",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.1"
+  },
+  "overrides": {
+    "@better-auth/core": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29"
+  }
+}
