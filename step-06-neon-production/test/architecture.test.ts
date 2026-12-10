@@ -68,7 +68,7 @@ describe("tool code", () => {
 
   it("every company query is given caller.orgId, the company from the token", () => {
     for (const [file, text] of files) {
-      for (const match of text.matchAll(/forCompany(?:<[^>]*>)?\(\s*([^,]+),/g)) {
+      for (const match of text.matchAll(/forCompany(?:Write)?(?:<[^>]*>)?\(\s*([^,]+),/g)) {
         expect(match[1]?.trim(), file).toBe("caller.orgId");
       }
     }

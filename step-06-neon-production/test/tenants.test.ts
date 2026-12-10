@@ -37,6 +37,9 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   list_company_members: [{}],
   list_orders: [{}, { pageSize: 50 }, { customer: "a" }, { product: "a" }],
   get_sales_summary: ["month", "product", "customer"].map((groupBy) => ({ groupBy, top: 25 })),
+  // create_order writes, so it has no "succeeds and shows nothing of B" case here. Its
+  // cross-company cases are in "create_order across companies" below.
+  create_order: [],
 };
 
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.
@@ -147,6 +150,34 @@ describe("through the tools", () => {
     // And B's own data is really there, so the check above isn't passing on empty answers.
     const reply = await call(tokenB, "answer_business_question", { question: "average_order_value" });
     expect(reply.result?.structuredContent?.rows).toEqual([{ orders: 1, revenue: 23.31, average_order_value: 23.31 }]);
+  });
+});
+
+describe("create_order across companies", () => {
+  const orderCount = async (orgId: string) =>
+    (await owner().query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgId]))[0];
+
+  it("A can't order for B's customer or B's product, and the error is the same as for a made-up name", async () => {
+    const demoBefore = await orderCount(DEMO_ORG);
+    const bBefore = await orderCount(ORG_B);
+    const cases = [
+      { real: { customer: `${MARK_B} customer`, items: [{ product: "x", quantity: 1 }] }, made: { customer: `${MARK_B} nobody`, items: [{ product: "x", quantity: 1 }] } },
+      { real: { customer: DEMO_MARK, items: [{ product: `${MARK_B} product`, quantity: 1 }] }, made: { customer: DEMO_MARK, items: [{ product: `${MARK_B} nothing`, quantity: 1 }] } },
+    ];
+    for (const { real, made } of cases) {
+      const realReply = await call(tokenA, "create_order", real);
+      const madeReply = await call(tokenA, "create_order", made);
+      expect(realReply.result?.isError).toBe(true);
+      expect(madeReply.result?.isError).toBe(true);
+      // Same wording apart from the name typed: nothing says B's name exists.
+      const text = (reply: Reply, name: string) => JSON.stringify(reply.result?.content).replaceAll(name, "<name>");
+      expect(text(realReply, real.customer === DEMO_MARK ? real.items[0]!.product : real.customer)).toBe(
+        text(madeReply, made.customer === DEMO_MARK ? made.items[0]!.product : made.customer),
+      );
+      expect(JSON.stringify(realReply)).not.toContain(benEmail);
+    }
+    expect(await orderCount(DEMO_ORG)).toEqual(demoBefore);
+    expect(await orderCount(ORG_B)).toEqual(bBefore);
   });
 });
 

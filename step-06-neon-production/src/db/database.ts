@@ -69,3 +69,26 @@ export async function forCompany<Row>(orgId: string, text: string, params: unkno
 export async function catalog<Row>(text: string, params: unknown[]): Promise<Row[]> {
   return withClient(async (client) => (await client.query(text, params)).rows as Row[]);
 }
+
+// What a write transaction's work is given: run one parameterized query, get its rows.
+export type Query = <Row>(text: string, params: unknown[]) => Promise<Row[]>;
+
+// Runs several queries for one company in ONE read-write transaction (step 06, create_order):
+// either every statement commits, or none does. The company is set first, exactly as in
+// forCompany, so row-level security's WITH CHECK refuses any row written for another company.
+// If `work` throws, everything it wrote is rolled back and the error is passed on.
+export async function forCompanyWrite<T>(orgId: string, work: (query: Query) => Promise<T>): Promise<T> {
+  return withClient(async (client) => {
+    await client.query("BEGIN READ WRITE");
+    try {
+      await client.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+      const query: Query = async <Row>(text: string, params: unknown[]) => (await client.query(text, params)).rows as Row[];
+      const result = await work(query);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    }
+  });
+}

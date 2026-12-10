@@ -2,6 +2,7 @@ import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { callerFromAuthInfo } from "./auth/identity";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
@@ -27,6 +28,8 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 06: page through orders, and totals by month, product or customer.
   registerListOrders(server, caller);
   registerGetSalesSummary(server, caller);
+  // Step 06: the first tool that writes: one order and its lines, in one transaction.
+  registerCreateOrder(server, caller);
   registerListCompanyMembers(server, caller);
   return server;
 }
