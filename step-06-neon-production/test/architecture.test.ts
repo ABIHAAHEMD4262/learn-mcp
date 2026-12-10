@@ -1,0 +1,74 @@
+// import.meta.glob (below) is typed by "vite/client" in test/tsconfig.json.
+import { describe, expect, it } from "vitest";
+import { createUser, rpc, tokenFor } from "./helpers";
+
+// Architecture checks: rules about how the code is built, so a later change can't quietly break
+// tenant safety. They need no database.
+//
+// 1. No tool input accepts a company or user ID. The company always comes from the verified token.
+// 2. Tools reach Postgres only through src/db/neon.ts, and every company query is given
+//    caller.orgId (from the token), never something from the tool's arguments.
+
+// The tool source files, as text (Vite reads them when the tests are built).
+const TOOL_SOURCES = import.meta.glob<string>("../src/tools/*.ts", { query: "?raw", import: "default", eager: true });
+
+// Names that would let a caller pick a company or person: org_id, orgId, companyId, tenant,
+// user_id, userId, memberId, accountId, ownerId, organization...
+const IDENTITY_NAME = /^(org|organi[sz]ation|company|tenant|team|workspace|user|member|account|owner)(_?id)?s?$|(org|organi[sz]ation|company|tenant|user|member|account|owner)_?id/i;
+
+// Every property name in a JSON Schema, however deeply nested.
+function propertyNames(schema: unknown): string[] {
+  if (!schema || typeof schema !== "object") return [];
+  const out: string[] = [];
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === "properties" && value && typeof value === "object") {
+      for (const [name, child] of Object.entries(value)) out.push(name, ...propertyNames(child));
+    } else {
+      out.push(...propertyNames(value));
+    }
+  }
+  return out;
+}
+
+describe("tool inputs", () => {
+  it("no tool accepts a company or user ID", async () => {
+    const token = await tokenFor(await createUser("Archie Architecture"));
+    const tools = (await rpc(token, "tools/list")).result?.tools ?? [];
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      for (const name of propertyNames(tool.inputSchema)) {
+        expect(name, `${tool.name} has an input "${name}" that looks like a company or user ID`).not.toMatch(IDENTITY_NAME);
+      }
+    }
+  });
+
+  it("the check itself catches the names it should", () => {
+    for (const bad of ["org_id", "orgId", "companyId", "company_id", "tenant", "user_id", "userId", "memberId", "organizationId"]) {
+      expect(bad).toMatch(IDENTITY_NAME);
+    }
+    for (const fine of ["question", "from", "to", "limit", "comparison"]) expect(fine).not.toMatch(IDENTITY_NAME);
+  });
+});
+
+describe("tool code", () => {
+  const files = Object.entries(TOOL_SOURCES);
+
+  it("finds the tool files", () => {
+    expect(files.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("no tool talks to Postgres except through src/db/neon.ts", () => {
+    for (const [file, text] of files) {
+      expect(text, file).not.toMatch(/@neondatabase\/serverless/);
+      expect(text, file).not.toMatch(/\bneon\(/);
+    }
+  });
+
+  it("every company query is given caller.orgId, the company from the token", () => {
+    for (const [file, text] of files) {
+      for (const match of text.matchAll(/forCompany(?:<[^>]*>)?\(\s*([^,]+),/g)) {
+        expect(match[1]?.trim(), file).toBe("caller.orgId");
+      }
+    }
+  });
+});
