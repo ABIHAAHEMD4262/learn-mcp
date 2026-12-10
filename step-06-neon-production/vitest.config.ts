@@ -17,7 +17,7 @@ function devVar(name: string): string {
 }
 
 // Runs the tests inside the Workers runtime (workerd), using the same
-// wrangler.jsonc as `wrangler dev` and `wrangler deploy`.
+// cloudflare.config.ts as `cf dev` and `cf deploy` (config: true finds it).
 export default defineConfig(async () => {
   // The auth schema, applied to the tests' local D1 before each test file (test/apply-migrations.ts).
   const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
@@ -25,7 +25,7 @@ export default defineConfig(async () => {
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        config: true,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
@@ -40,6 +40,8 @@ export default defineConfig(async () => {
         },
       }),
     ],
+    // The same zod alias as vite.config.ts, so the tests load the Worker exactly as the build does.
+    resolve: { alias: { "zod/v4": "zod" } },
     test: { setupFiles: ["./test/apply-migrations.ts"] },
   };
 });

@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers";
 //
 // neon() sends queries to Neon over HTTPS, which a Worker can do with nothing else set up.
 // DATABASE_URL is the connection string of mcp_reader, a role that can only SELECT
-// (db/migrations/0005). It is a secret: .dev.vars locally, `wrangler secret put DATABASE_URL`
+// (db/migrations/0005). It is a secret: .dev.vars locally, `npx cf workers secrets update DATABASE_URL`
 // once deployed. It never goes in git and is never printed or logged.
 //
 // Two time limits: mcp_reader's statement_timeout (5 s, set in 0005) stops a slow query inside

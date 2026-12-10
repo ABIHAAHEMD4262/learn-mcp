@@ -1,12 +1,12 @@
 {
-  // TypeScript only type-checks this project (noEmit). Wrangler bundles the code with esbuild.
+  // TypeScript only type-checks this project (noEmit). The Cloudflare CLI (cf) builds the code with Vite.
   "compilerOptions": {
     "target": "es2024",
     "lib": ["es2024"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    // Worker runtime types come from `wrangler types`; node types come from @types/node.
-    "types": ["./worker-configuration.d.ts", "node"],
+    // Worker runtime and binding types come from `cf workers types` (.cloudflare/types); node types from @types/node.
+    "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
@@ -16,5 +16,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "cloudflare.config.ts", "vite.config.ts", ".cloudflare/types"]
 }

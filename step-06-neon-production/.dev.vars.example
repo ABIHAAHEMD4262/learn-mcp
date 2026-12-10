@@ -4,7 +4,7 @@
 
 # A long random string you generate yourself:
 #   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-# The deployed Worker gets its own value with `npx wrangler secret put BETTER_AUTH_SECRET`.
+# The deployed Worker gets its own value with `npx cf workers secrets update BETTER_AUTH_SECRET`, which you run yourself.
 BETTER_AUTH_SECRET=replace-with-your-own-random-secret
 
 # Local origin, so tokens issued by `npm run dev` are for http://localhost:8787/mcp.
@@ -13,7 +13,7 @@ BETTER_AUTH_URL=http://localhost:8787
 # Neon, step 06. Copy each string from Neon console > your project > Connect (pick branch and role).
 
 # The Worker and the tests: step-06-dev as mcp_reader, the role that can only read (db/migrations/0005).
-# The deployed Worker gets the step-06 branch's mcp_reader string with `npx wrangler secret put DATABASE_URL`.
+# The deployed Worker gets the step-06 branch's mcp_reader string with `npx cf workers secrets update DATABASE_URL`, which you run yourself.
 DATABASE_URL=postgresql://mcp_reader:password@ep-dev-example-123456.us-west-2.aws.neon.tech/neondb?sslmode=require
 
 # npm run db:migrate and db:seed, and the tests' setup: step-06-dev as the owner.

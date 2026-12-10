@@ -75,9 +75,11 @@ function rejectWeakPkce(url: URL): Response | null {
 }
 
 // Wrap the handler in a fetch method instead of exporting it directly:
-// Wrangler treats a function default export as a WorkerEntrypoint class.
+// a function default export is treated as a WorkerEntrypoint class. The explicit types on fetch
+// break a loop: cloudflare.config.ts imports this module to type Env, so Env must not be needed
+// to work out the type of this export.
 export default {
-  async fetch(request) {
+  async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
 

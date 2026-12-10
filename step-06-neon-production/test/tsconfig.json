@@ -2,7 +2,7 @@
   // Type settings for the tests: the Worker's settings plus the Vitest plugin's types.
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "types": ["../worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types", "vite/client"]
+    "types": ["node", "@cloudflare/vitest-plugin/types", "vite/client"]
   },
-  "include": ["./**/*.ts", "../src/**/*.ts"]
+  "include": ["./**/*.ts", "../src/**/*.ts", "../.cloudflare/types"]
 }
