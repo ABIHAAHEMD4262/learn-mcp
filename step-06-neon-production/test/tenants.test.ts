@@ -35,6 +35,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   answer_business_question: QUESTIONS.map((question) => ({ question, limit: 20 })),
   compare_designs: COMPARISONS.map((comparison) => ({ comparison })),
   list_company_members: [{}],
+  list_orders: [{}, { pageSize: 50 }, { customer: "a" }, { product: "a" }],
+  get_sales_summary: ["month", "product", "customer"].map((groupBy) => ({ groupBy, top: 25 })),
 };
 
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.

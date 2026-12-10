@@ -3,7 +3,9 @@ import { callerFromAuthInfo } from "./auth/identity";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerDescribeSchema } from "./tools/describe-schema";
+import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
+import { registerListOrders } from "./tools/list-orders";
 
 // The factory: called once per request, so each request gets its own server and nothing from
 // one request can leak into another. The sales data lives in Neon Postgres, not here.
@@ -22,6 +24,9 @@ export function createServer(context: McpRequestContext): McpServer {
   registerDescribeSchema(server);
   registerAnswerBusinessQuestion(server, caller);
   registerCompareDesigns(server, caller);
+  // Step 06: page through orders, and totals by month, product or customer.
+  registerListOrders(server, caller);
+  registerGetSalesSummary(server, caller);
   registerListCompanyMembers(server, caller);
   return server;
 }

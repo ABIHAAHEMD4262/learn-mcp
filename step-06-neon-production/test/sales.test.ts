@@ -40,13 +40,15 @@ const rows = (reply: Reply) => data(reply).rows as Record<string, unknown>[];
 const ask = (token: string, args: Record<string, unknown>) => call(token, "answer_business_question", args);
 
 describe("the tool list", () => {
-  it("has exactly the three sales tools and the admin tool, all read-only", async () => {
+  it("has exactly the five sales tools and the admin tool, all read-only", async () => {
     const tools = (await rpc(danaToken, "tools/list")).result?.tools ?? [];
     expect(tools.map((t) => t.name).sort()).toEqual([
       "answer_business_question",
       "compare_designs",
       "describe_schema",
+      "get_sales_summary",
       "list_company_members",
+      "list_orders",
     ]);
     for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
   });
@@ -169,6 +171,89 @@ describe("tenant isolation: another company sees none of the demo company's sale
       expect(result.flat).toEqual([]);
       expect(result.normalized).toEqual([]);
       expect(JSON.stringify(reply)).not.toContain("Lakeside");
+    }
+  });
+});
+
+// Step 06, prompt 4: paging through orders and summarizing them.
+describe("list_orders", () => {
+  const list = (token: string, args: Record<string, unknown> = {}) => call(token, "list_orders", args);
+
+  it("pages through every demo order exactly once, newest first", async () => {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let previous = "9999-12-31";
+    do {
+      const page = data(await list(danaToken, { pageSize: 50, ...(cursor ? { cursor } : {}) }));
+      expect(page.matchingOrders).toBe(DEMO_ORDERS);
+      expect(page.matchingRevenue).toBeCloseTo(DEMO_REVENUE, 2);
+      for (const order of page.orders as { orderNumber: string; orderDate: string }[]) {
+        expect(order.orderDate <= previous).toBe(true);
+        previous = order.orderDate;
+        seen.push(order.orderNumber);
+      }
+      cursor = page.nextCursor as string | null;
+    } while (cursor);
+    expect(seen).toHaveLength(DEMO_ORDERS);
+    expect(new Set(seen).size).toBe(DEMO_ORDERS);
+  });
+
+  it("returns 20 orders by default, with a cursor for the next page", async () => {
+    const page = data(await list(danaToken));
+    expect(page.orders).toHaveLength(20);
+    expect(typeof page.nextCursor).toBe("string");
+  });
+
+  it("filters by customer, and treats % and _ as plain text", async () => {
+    const page = data(await list(danaToken, { customer: "lakeside", pageSize: 50 }));
+    expect(page.matchingOrders as number).toBeGreaterThan(0);
+    for (const order of page.orders as { customer: string }[]) expect(order.customer).toMatch(/lakeside/i);
+    expect(data(await list(danaToken, { customer: "%" })).matchingOrders).toBe(0);
+    expect(data(await list(danaToken, { product: "_" })).matchingOrders).toBe(0);
+  });
+
+  it("refuses a made-up cursor and a backwards range with clear errors", async () => {
+    const bad = await list(danaToken, { cursor: "not-a-cursor" });
+    expect(bad.result?.isError).toBe(true);
+    const backwards = await list(danaToken, { from: "2026-12-31", to: "2026-01-01" });
+    expect(backwards.result?.isError).toBe(true);
+  });
+
+  it("Erin's company sees no orders, even with Dana's cursor", async () => {
+    const danaPage = data(await list(danaToken));
+    const erin = data(await list(erinToken, { cursor: danaPage.nextCursor }));
+    expect(erin.orders).toEqual([]);
+    expect(erin.matchingOrders).toBe(0);
+  });
+});
+
+describe("get_sales_summary", () => {
+  const summary = (token: string, args: Record<string, unknown>) => call(token, "get_sales_summary", args);
+
+  it("by month adds up to the demo company's totals", async () => {
+    const result = data(await summary(danaToken, { groupBy: "month" }));
+    const totals = result.totals as { orders: number; revenue: number };
+    expect(totals.orders).toBe(DEMO_ORDERS);
+    expect(totals.revenue).toBeCloseTo(DEMO_REVENUE, 2);
+    const months = result.groups as { revenue: number }[];
+    expect(months.reduce((sum, m) => sum + m.revenue, 0)).toBeCloseTo(DEMO_REVENUE, 1);
+  });
+
+  it("by product and by customer: the top N plus everything else equals the total", async () => {
+    for (const groupBy of ["product", "customer"]) {
+      const result = data(await summary(danaToken, { groupBy, top: 3 }));
+      const groups = result.groups as { revenue: number }[];
+      expect(groups).toHaveLength(3);
+      const shown = groups.reduce((sum, g) => sum + g.revenue, 0);
+      expect(shown + (result.otherRevenue as number)).toBeCloseTo(DEMO_REVENUE, 1);
+    }
+  });
+
+  it("Erin's company gets zero totals and no groups", async () => {
+    for (const groupBy of ["month", "product", "customer"]) {
+      const result = data(await summary(erinToken, { groupBy }));
+      expect(result.groups).toEqual([]);
+      expect((result.totals as { orders: number }).orders).toBe(0);
     }
   });
 });
