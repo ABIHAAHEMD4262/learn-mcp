@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompany } from "../db/neon";
+import { forCompany } from "../db/database";
 import { databaseUnavailable, toolResult } from "./result";
 
 // Runs one question twice for the caller's company: against the flat spreadsheet as it arrived

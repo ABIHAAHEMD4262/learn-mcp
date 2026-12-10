@@ -1,7 +1,20 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseEnv } from "node:util";
 import { bindings, defineConfig } from "cf/config";
 // Importing the entry module (not just naming its path) lets `cf workers types` type its exports,
 // which the tests call as exports.default.fetch.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+// The connection string `cf dev` and the tests use in place of Hyperdrive: mcp_connector on the
+// step-06-dev branch, from your git-ignored .dev.vars (or the environment). It is read here, when
+// the config loads, so it is never written into this file or into git.
+function localConnectionString(): string | undefined {
+	if (process.env.CONNECTOR_DATABASE_URL) return process.env.CONNECTOR_DATABASE_URL;
+	const file = path.join(import.meta.dirname, ".dev.vars");
+	if (!existsSync(file)) return undefined;
+	return parseEnv(readFileSync(file, "utf8")).CONNECTOR_DATABASE_URL || undefined;
+}
 
 // Cloudflare CLI (cf) config for step 06, converted from step 05's wrangler.jsonc with `cf migrate`.
 // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
@@ -27,12 +40,21 @@ export default defineConfig({
 			// `${BETTER_AUTH_URL}/mcp` as the token audience. .dev.vars overrides it with
 			// http://localhost:8787 for `npm run dev`.
 			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-06.abiha-dev.workers.dev"),
-			// Secrets: only their names live here. You set each deployed value yourself with
-			// `npx cf workers secrets update <NAME>` in your own terminal; locally they come from .dev.vars.
-			// DATABASE_URL is temporary in step 06: it points at the step-06 branch until the server
-			// moves to Hyperdrive, and is deleted then.
+			// A secret: only its name lives here. You set the deployed value yourself with
+			// `npx cf workers secrets update BETTER_AUTH_SECRET` in your own terminal; locally it
+			// comes from .dev.vars.
 			BETTER_AUTH_SECRET: bindings.secret(),
-			DATABASE_URL: bindings.secret(),
+			// The business database: Neon's step-06 branch as mcp_connector, through Hyperdrive. The
+			// connection string (with its password) lives only in the Hyperdrive config at Cloudflare,
+			// which you create yourself; the id below is not secret. Query caching is off for it: the
+			// cache keys on the query text, not on the company set in the transaction, so a cached
+			// answer for one company could be handed to another (book lesson 19.9). Step 05's
+			// DATABASE_URL secret is gone: the deployed Worker holds no connection string at all.
+			HYPERDRIVE: bindings.hyperdrive({
+				// learn-mcp-step-06-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
+				id: "2c578216a2f34c84ac9a227506cb5b87",
+				dev: { connectionString: localConnectionString() },
+			}),
 			// The auth database: Better Auth's users, sessions, companies, members, OAuth clients, signing
 			// keys and rate-limit counters. D1 holds auth data only; business data lives in Neon.
 			// Step 06's own database, never step 05's.

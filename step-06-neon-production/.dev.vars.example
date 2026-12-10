@@ -12,9 +12,11 @@ BETTER_AUTH_URL=http://localhost:8787
 
 # Neon, step 06. Copy each string from Neon console > your project > Connect (pick branch and role).
 
-# The Worker and the tests: step-06-dev as mcp_reader, the role that can only read (db/migrations/0005).
-# The deployed Worker gets the step-06 branch's mcp_reader string with `npx cf workers secrets update DATABASE_URL`, which you run yourself.
-DATABASE_URL=postgresql://mcp_reader:password@ep-dev-example-123456.us-west-2.aws.neon.tech/neondb?sslmode=require
+# `npm run dev` and the tests: step-06-dev as mcp_connector (db/migrations/0007), on the DIRECT host
+# (no "-pooler" in it), the way Hyperdrive connects. cloudflare.config.ts points the HYPERDRIVE
+# binding at it locally. The deployed Worker has no connection string: its string lives only in
+# the Hyperdrive config, which you create yourself with `npx cf hyperdrive create`.
+CONNECTOR_DATABASE_URL=postgresql://mcp_connector:password@ep-dev-example-123456.us-west-2.aws.neon.tech/neondb?sslmode=require
 
 # npm run db:migrate and db:seed, and the tests' setup: step-06-dev as the owner.
 MIGRATION_DATABASE_URL=postgresql://neondb_owner:password@ep-dev-example-123456.us-west-2.aws.neon.tech/neondb?sslmode=require

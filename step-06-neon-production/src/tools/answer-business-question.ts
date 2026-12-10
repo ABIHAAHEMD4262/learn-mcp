@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompany } from "../db/neon";
+import { forCompany } from "../db/database";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
 import { QUESTIONS, QUESTION_NAMES, ROW_CAP, type Row } from "../sales/questions";
 import { databaseUnavailable, toolError, toolResult } from "./result";

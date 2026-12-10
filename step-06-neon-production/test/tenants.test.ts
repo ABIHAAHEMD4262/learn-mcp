@@ -4,14 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Reply, addMember, call, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
 
 // Cross-tenant suite: company A can't read or write company B's rows, through any tool or
-// straight at the database as mcp_reader.
+// straight at the database as mcp_connector.
 //
 // Company A is the demo company (the sample data, db/migrations/0001 to 0004). Company B is a
 // small fake company this file adds to step-06-dev as the owner, with a marker in every name, and
 // removes again at the end. Then:
 // 1. every tool is called as A, with every choice it offers, and B's marker must never appear;
 // 2. every tool is called as B, and the demo company's data must never appear;
-// 3. as mcp_reader with company A set, B's rows are invisible in every table and can't be changed;
+// 3. as mcp_connector with company A set, B's rows are invisible in every table and can't be changed;
 // 4. every table with an org_id column has row-level security on and forced.
 //
 // TOOL_CASES lists every tool and how to call it. If someone adds a tool and doesn't add it here,
@@ -44,15 +44,15 @@ const COMPANY_TABLES = [
 ];
 
 const owner = () => neon(env.MIGRATION_DATABASE_URL);
-const reader = () => neon(env.DATABASE_URL);
+const connector = () => neon(env.CONNECTOR_DATABASE_URL);
 
 let tokenA: string; // Ada, an admin of the demo company
 let tokenB: string; // Ben, an admin of company B
 let benEmail: string;
 
 beforeAll(async () => {
-  if (!env.DATABASE_URL || !env.MIGRATION_DATABASE_URL) {
-    throw new Error("These tests need DATABASE_URL (mcp_reader) and MIGRATION_DATABASE_URL (owner) for step-06-dev in .dev.vars.");
+  if (!env.CONNECTOR_DATABASE_URL || !env.MIGRATION_DATABASE_URL) {
+    throw new Error("These tests need CONNECTOR_DATABASE_URL (mcp_connector) and MIGRATION_DATABASE_URL (owner) for step-06-dev in .dev.vars.");
   }
 
   // Company B's fake sales, one of each row, as the owner. Values are parameters.
@@ -148,10 +148,10 @@ describe("through the tools", () => {
   });
 });
 
-describe("straight at the database, as mcp_reader", () => {
+describe("straight at the database, as mcp_connector", () => {
   // Runs statements with company A set, the way forCompany() does, and returns the last result.
   async function asCompanyA(statement: string, writable = false): Promise<Record<string, unknown>[]> {
-    const sql = reader();
+    const sql = connector();
     const results = await sql.transaction([
       ...(writable ? [sql.query("SET TRANSACTION READ WRITE")] : []),
       sql.query("SELECT set_config('app.org_id', $1, true)", [DEMO_ORG]),
@@ -169,12 +169,15 @@ describe("straight at the database, as mcp_reader", () => {
 
   it("with no company set, every table shows no rows at all", async () => {
     for (const table of COMPANY_TABLES) {
-      expect(await reader().query(`SELECT count(*)::int AS n FROM ${table}`), table).toEqual([{ n: 0 }]);
+      expect(await connector().query(`SELECT count(*)::int AS n FROM ${table}`), table).toEqual([{ n: 0 }]);
     }
   });
 
   it.each([
     ["INSERT", "INSERT INTO categories (org_id, name) VALUES ($1, 'written by A')"],
+    // mcp_connector MAY insert orders, so here it is row-level security's WITH CHECK, not a
+    // missing privilege, that refuses an order written for company B while A is set.
+    ["INSERT an order for", "INSERT INTO orders (org_id, order_number, customer_id, order_date) VALUES ($1, 'written by A', 1, current_date)"],
     ["UPDATE", "UPDATE categories SET name = 'changed by A' WHERE org_id = $1"],
     ["DELETE", "DELETE FROM order_items WHERE org_id = $1"],
   ])("can't %s company B's rows, even in a writable transaction", async (_, statement) => {
@@ -184,7 +187,7 @@ describe("straight at the database, as mcp_reader", () => {
   });
 
   it("every table with an org_id column has row-level security on and forced", async () => {
-    const tables = await reader().query(`
+    const tables = await connector().query(`
       SELECT n.nspname || '.' || c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace

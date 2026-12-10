@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
@@ -6,7 +7,9 @@ import { defineConfig } from "vitest/config";
 
 // The sales tools need a real Postgres, so their tests run against your Neon dev branch, with
 // the strings in .dev.vars (or in the environment):
-// - DATABASE_URL, mcp_reader: what the tools use, exactly as the deployed Worker does.
+// - CONNECTOR_DATABASE_URL, mcp_connector: what the tools use, exactly as the deployed Worker does
+//   through Hyperdrive. cloudflare.config.ts points the HYPERDRIVE binding at it, and the tests that
+//   check the role itself get it as a binding of the same name.
 // - MIGRATION_DATABASE_URL, the owner: only for test set-up, which adds a small fake second company
 //   and a throwaway table, and removes both when the tests end.
 // The step-06 branch's string is never passed to the tests.
@@ -34,7 +37,7 @@ export default defineConfig(async () => {
             BETTER_AUTH_URL: "http://localhost",
             BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
             // Your Neon dev branch (see devVar above).
-            DATABASE_URL: devVar("DATABASE_URL"),
+            CONNECTOR_DATABASE_URL: devVar("CONNECTOR_DATABASE_URL"),
             MIGRATION_DATABASE_URL: devVar("MIGRATION_DATABASE_URL"),
           },
         },
@@ -42,6 +45,24 @@ export default defineConfig(async () => {
     ],
     // The same zod alias as vite.config.ts, so the tests load the Worker exactly as the build does.
     resolve: { alias: { "zod/v4": "zod" } },
-    test: { setupFiles: ["./test/apply-migrations.ts"] },
+    test: {
+      setupFiles: ["./test/apply-migrations.ts"],
+      // Locally there is no Hyperdrive pool: every tool call opens a fresh TLS connection to Neon,
+      // and a test that calls every tool with every argument makes dozens of them. 5 s (the default)
+      // is too short for that; the deployed Worker, pooled by Hyperdrive, is much faster.
+      testTimeout: 60_000,
+      // pg is CommonJS (require("./client") inside), which the Workers test runtime can't load file
+      // by file. Pre-bundling it into one ES module, as the real build does, fixes that. Node's own
+      // modules (net, tls, events...) stay outside the bundle: the Workers runtime provides them.
+      deps: {
+        optimizer: {
+          ssr: {
+            enabled: true,
+            include: ["pg"],
+            rolldownOptions: { external: [...builtinModules, ...builtinModules.map((m) => `node:${m}`)] },
+          },
+        },
+      },
+    },
   };
 });

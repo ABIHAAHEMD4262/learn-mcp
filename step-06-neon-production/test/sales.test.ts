@@ -15,9 +15,9 @@ let danaToken: string; // a member of the demo company
 let erinToken: string; // in her own new company, with no sales
 
 beforeAll(async () => {
-  if (!env.DATABASE_URL) {
+  if (!env.CONNECTOR_DATABASE_URL) {
     throw new Error(
-      "These tests need your Neon dev branch: add DATABASE_URL to .dev.vars and run npm run db:migrate first.",
+      "These tests need your Neon dev branch: add CONNECTOR_DATABASE_URL to .dev.vars and run npm run db:migrate first.",
     );
   }
   await ensureCompany("demo", "Demo Company");

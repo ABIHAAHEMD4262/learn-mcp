@@ -6,7 +6,7 @@ import { createUser, rpc, tokenFor } from "./helpers";
 // tenant safety. They need no database.
 //
 // 1. No tool input accepts a company or user ID. The company always comes from the verified token.
-// 2. Tools reach Postgres only through src/db/neon.ts, and every company query is given
+// 2. Tools reach Postgres only through src/db/database.ts, and every company query is given
 //    caller.orgId (from the token), never something from the tool's arguments.
 
 // The tool source files, as text (Vite reads them when the tests are built).
@@ -57,10 +57,12 @@ describe("tool code", () => {
     expect(files.length).toBeGreaterThanOrEqual(5);
   });
 
-  it("no tool talks to Postgres except through src/db/neon.ts", () => {
+  it("no tool talks to Postgres except through src/db/database.ts", () => {
     for (const [file, text] of files) {
       expect(text, file).not.toMatch(/@neondatabase\/serverless/);
       expect(text, file).not.toMatch(/\bneon\(/);
+      expect(text, file).not.toMatch(/from "pg"/);
+      expect(text, file).not.toMatch(/HYPERDRIVE/);
     }
   });
 

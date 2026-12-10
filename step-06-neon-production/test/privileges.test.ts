@@ -2,31 +2,23 @@ import { neon } from "@neondatabase/serverless";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// What mcp_reader, the Worker's database role, may and may not do (db/migrations/0005).
+// What mcp_connector, the Worker's database role, may and may not do (db/migrations/0007).
 //
 // Runs against step-06-dev. The owner creates a throwaway table with one row, the way a later
-// migration would, and the reader must be able to read it (the default privileges cover new
-// tables) but not change it or create anything. The table is dropped at the end.
-//
-// The write attempts run in a READ WRITE transaction on purpose. mcp_reader's sessions are
-// read-only by default, which would refuse a write anyway. Turning that off for the test proves
-// the second lock too: even in a writable transaction, Postgres says "permission denied" (42501).
+// migration would. The connector must be able to read it (the default privileges cover new
+// tables) but not change it, empty it or create anything. The table is dropped at the end.
+// Writes the connector IS allowed (new orders and order lines) are tested through create_order.
 
 const TABLE = `zz_privilege_check_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const PERMISSION_DENIED = "42501";
+const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items"];
 
 const owner = () => neon(env.MIGRATION_DATABASE_URL);
-const reader = () => neon(env.DATABASE_URL);
-
-// One statement as mcp_reader, inside a transaction that is allowed to write.
-async function asReaderWritable(statement: string): Promise<unknown> {
-  const sql = reader();
-  return sql.transaction([sql.query("SET TRANSACTION READ WRITE"), sql.query(statement)]);
-}
+const connector = () => neon(env.CONNECTOR_DATABASE_URL);
 
 beforeAll(async () => {
-  if (!env.DATABASE_URL || !env.MIGRATION_DATABASE_URL) {
-    throw new Error("These tests need DATABASE_URL (mcp_reader) and MIGRATION_DATABASE_URL (owner) for step-06-dev in .dev.vars.");
+  if (!env.CONNECTOR_DATABASE_URL || !env.MIGRATION_DATABASE_URL) {
+    throw new Error("These tests need CONNECTOR_DATABASE_URL (mcp_connector) and MIGRATION_DATABASE_URL (owner) for step-06-dev in .dev.vars.");
   }
   // The table name is made here, by the test, from letters and digits only.
   const sql = owner();
@@ -38,54 +30,77 @@ afterAll(async () => {
   if (env.MIGRATION_DATABASE_URL) await owner().query(`DROP TABLE IF EXISTS public.${TABLE}`);
 });
 
-describe("mcp_reader", () => {
-  it("is an ordinary role: not a superuser, can't skip row-level security, owns no tables", async () => {
-    const [me] = await reader().query(`
-      SELECT current_user AS name, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb,
+describe("mcp_connector", () => {
+  it("can't skip row-level security: rolbypassrls is false", async () => {
+    // The one check that matters most, on its own so its failure message is unmistakable.
+    // A role made in the Neon Console joins neon_superuser and would fail here.
+    const [me] = await connector().query("SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user");
+    expect(me).toEqual({ rolbypassrls: false });
+  });
+
+  it("is an ordinary role: not a superuser, can't create roles or databases, owns no tables, in no other role", async () => {
+    const [me] = await connector().query(`
+      SELECT current_user AS name, r.rolsuper, r.rolcreaterole, r.rolcreatedb,
              (SELECT count(*)::int FROM pg_tables WHERE tableowner = current_user) AS tables_owned,
              (SELECT count(*)::int FROM pg_auth_members m WHERE m.member = r.oid) AS member_of
       FROM pg_roles r WHERE r.rolname = current_user`);
-    expect(me).toEqual({
-      name: "mcp_reader",
-      rolsuper: false,
-      rolbypassrls: false,
-      rolcreaterole: false,
-      rolcreatedb: false,
-      tables_owned: 0,
-      member_of: 0,
-    });
+    expect(me).toEqual({ name: "mcp_connector", rolsuper: false, rolcreaterole: false, rolcreatedb: false, tables_owned: 0, member_of: 0 });
   });
 
-  it("is read-only and has a 5 second statement timeout in every session", async () => {
-    const [settings] = await reader().query(
-      "SELECT current_setting('default_transaction_read_only') AS read_only, current_setting('statement_timeout') AS timeout",
+  it("has a 5 second statement timeout", async () => {
+    expect(await connector().query("SELECT current_setting('statement_timeout') AS timeout")).toEqual([{ timeout: "5s" }]);
+  });
+
+  it("may read every business table, insert only orders and order lines, and never update, delete or truncate", async () => {
+    const rows = await connector().query(
+      `SELECT t AS table_name,
+              has_table_privilege(current_user, t, 'SELECT')   AS can_select,
+              has_table_privilege(current_user, t, 'INSERT')   AS can_insert,
+              has_table_privilege(current_user, t, 'UPDATE')   AS can_update,
+              has_table_privilege(current_user, t, 'DELETE')   AS can_delete,
+              has_table_privilege(current_user, t, 'TRUNCATE') AS can_truncate
+       FROM unnest($1::text[]) AS t ORDER BY t`,
+      [BUSINESS_TABLES],
     );
-    expect(settings).toEqual({ read_only: "on", timeout: "5s" });
+    const writable = new Set(["orders", "order_items"]);
+    expect(rows).toEqual(
+      [...BUSINESS_TABLES].sort().map((t) => ({
+        table_name: t,
+        can_select: true,
+        can_insert: writable.has(t),
+        can_update: false,
+        can_delete: false,
+        can_truncate: false,
+      })),
+    );
   });
 
-  it("can read a table the owner created after 0005 ran", async () => {
-    expect(await reader().query(`SELECT id, note FROM public.${TABLE}`)).toEqual([{ id: 1, note: "made by the owner" }]);
+  it("can read a table the owner created after 0007 ran", async () => {
+    expect(await connector().query(`SELECT id, note FROM public.${TABLE}`)).toEqual([{ id: 1, note: "made by the owner" }]);
   });
 
   it.each([
-    ["INSERT", `INSERT INTO public.${TABLE} VALUES (2, 'reader')`],
-    ["UPDATE", `UPDATE public.${TABLE} SET note = 'reader'`],
+    ["INSERT into a new table", `INSERT INTO public.${TABLE} VALUES (2, 'connector')`],
+    ["UPDATE", `UPDATE public.${TABLE} SET note = 'connector'`],
     ["DELETE", `DELETE FROM public.${TABLE}`],
     ["TRUNCATE", `TRUNCATE public.${TABLE}`],
-    ["CREATE TABLE", "CREATE TABLE public.zz_reader_made (id int)"],
-    ["CREATE TABLE in staging", "CREATE TABLE staging.zz_reader_made (id int)"],
-    ["CREATE SCHEMA", "CREATE SCHEMA zz_reader_schema"],
-    ["CREATE TEMP TABLE", "CREATE TEMP TABLE zz_reader_temp (id int)"],
+    ["TRUNCATE orders", "TRUNCATE public.orders"],
+    ["ALTER a business table", "ALTER TABLE public.orders ADD COLUMN zz_connector int"],
+    ["DROP a business table", "DROP TABLE public.order_items"],
+    ["CREATE TABLE", "CREATE TABLE public.zz_connector_made (id int)"],
+    ["CREATE TABLE in staging", "CREATE TABLE staging.zz_connector_made (id int)"],
+    ["CREATE SCHEMA", "CREATE SCHEMA zz_connector_schema"],
+    ["CREATE TEMP TABLE", "CREATE TEMP TABLE zz_connector_temp (id int)"],
     ["read schema_migrations", "SELECT * FROM public.schema_migrations"],
+    ["turn off row-level security", "ALTER TABLE public.orders DISABLE ROW LEVEL SECURITY"],
   ])("can't %s", async (_, statement) => {
-    await expect(asReaderWritable(statement)).rejects.toMatchObject({ code: PERMISSION_DENIED });
+    await expect(connector().query(statement)).rejects.toMatchObject({
+      // Postgres reports both "permission denied" and "must be owner" as 42501.
+      code: PERMISSION_DENIED,
+    });
   });
 
-  it("still can't write in its normal read-only session", async () => {
-    await expect(reader().query(`DELETE FROM public.${TABLE}`)).rejects.toMatchObject({
-      code: expect.stringMatching(/^(25006|42501)$/), // read-only transaction, or permission denied
-    });
-    // And the owner's row is still there.
-    expect(await owner().query(`SELECT count(*)::int AS n FROM public.${TABLE}`)).toEqual([{ n: 1 }]);
+  it("step 05's mcp_reader is gone from this branch", async () => {
+    expect(await owner().query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname = 'mcp_reader'")).toEqual([{ n: 0 }]);
   });
 });

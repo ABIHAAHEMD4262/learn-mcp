@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { catalog } from "../db/neon";
+import { catalog } from "../db/database";
 import { databaseUnavailable, toolResult } from "./result";
 
 // Reads the shape of the sales tables from Postgres's own catalog, so the answer always matches
