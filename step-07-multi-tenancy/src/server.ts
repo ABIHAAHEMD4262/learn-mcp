@@ -1,12 +1,15 @@
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server";
 import { tenantFromAuthInfo } from "./tenant";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
+import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
+import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
+import { registerMemberTools } from "./tools/members";
 
 // The factory: called once per request, so each request gets its own server and nothing from
 // one request can leak into another. The sales data lives in Neon Postgres, not here.
@@ -32,5 +35,9 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 06: the first tool that writes: one order and its lines, in one transaction.
   registerCreateOrder(server, tenant);
   registerListCompanyMembers(server, tenant);
+  // Step 07: the company itself: which companies you're in, its settings, and its members.
+  registerListMyCompanies(server, tenant);
+  registerCompanySettings(server, tenant);
+  registerMemberTools(server, tenant);
   return server;
 }

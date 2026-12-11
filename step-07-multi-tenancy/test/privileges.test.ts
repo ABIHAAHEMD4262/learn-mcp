@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const TABLE = `zz_privilege_check_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const PERMISSION_DENIED = "42501";
-const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items"];
+const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings"];
 
 const owner = () => neon(env.MIGRATION_DATABASE_URL);
 const connector = () => neon(env.CONNECTOR_DATABASE_URL);
@@ -51,7 +51,7 @@ describe("mcp_connector", () => {
     expect(await connector().query("SELECT current_setting('statement_timeout') AS timeout")).toEqual([{ timeout: "5s" }]);
   });
 
-  it("may read every business table, insert only orders and order lines, and never update, delete or truncate", async () => {
+  it("may read every business table, insert only orders, order lines and company settings, and never update a whole table, delete or truncate", async () => {
     const rows = await connector().query(
       `SELECT t AS table_name,
               has_table_privilege(current_user, t, 'SELECT')   AS can_select,
@@ -62,7 +62,7 @@ describe("mcp_connector", () => {
        FROM unnest($1::text[]) AS t ORDER BY t`,
       [BUSINESS_TABLES],
     );
-    const writable = new Set(["orders", "order_items"]);
+    const writable = new Set(["orders", "order_items", "company_settings"]);
     expect(rows).toEqual(
       [...BUSINESS_TABLES].sort().map((t) => ({
         table_name: t,
@@ -73,6 +73,15 @@ describe("mcp_connector", () => {
         can_truncate: false,
       })),
     );
+  });
+
+  it("may change company settings columns, but never a row's org_id (0009)", async () => {
+    const [row] = await connector().query(
+      `SELECT has_column_privilege(current_user, 'public.company_settings', 'currency', 'UPDATE') AS currency,
+              has_column_privilege(current_user, 'public.company_settings', 'sales_threshold', 'UPDATE') AS threshold,
+              has_column_privilege(current_user, 'public.company_settings', 'org_id', 'UPDATE') AS org_id`,
+    );
+    expect(row).toEqual({ currency: true, threshold: true, org_id: false });
   });
 
   it("can read a table the owner created after 0007 ran", async () => {

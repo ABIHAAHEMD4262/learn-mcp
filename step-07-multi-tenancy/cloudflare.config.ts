@@ -70,6 +70,13 @@ export default defineConfig({
 				id: "REPLACE-WITH-STEP-07-ENTERPRISE-HYPERDRIVE-ID",
 				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
 			}),
+			// Per-company settings cache (src/company/settings.ts), always under company-scoped keys such as
+			// org:<orgId>:settings (tenantKey). Step 07's own namespace, learn-mcp-step-07-config. Locally
+			// `cf dev` and the tests use a local KV; the deployed Worker uses this id.
+			CONFIG: bindings.kv({
+				// From `npx cf kv namespaces create --title learn-mcp-step-07-config`. KV ids are not secret.
+				id: "REPLACE-WITH-STEP-07-CONFIG-KV-ID",
+			}),
 			// The auth database: Better Auth's users, sessions, companies, members, OAuth clients, signing
 			// keys and rate-limit counters, plus the "tenants" table (each company's tier and database),
 			// which must be read before a Neon database can be chosen. Business data lives in Neon.

@@ -40,18 +40,24 @@ const rows = (reply: Reply) => data(reply).rows as Record<string, unknown>[];
 const ask = (token: string, args: Record<string, unknown>) => call(token, "answer_business_question", args);
 
 describe("the tool list", () => {
-  it("has exactly the six sales tools and the admin tool, all read-only except create_order", async () => {
+  it("has exactly the six sales tools, the admin tool and step 07's five company tools, read-only except the four that write", async () => {
     const tools = (await rpc(danaToken, "tools/list")).result?.tools ?? [];
     expect(tools.map((t) => t.name).sort()).toEqual([
       "answer_business_question",
       "compare_designs",
       "create_order",
       "describe_schema",
+      "get_company_settings",
       "get_sales_summary",
+      "invite_member",
       "list_company_members",
+      "list_my_companies",
       "list_orders",
+      "remove_member",
+      "update_company_settings",
     ]);
-    for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(tool.name !== "create_order");
+    const writers = new Set(["create_order", "update_company_settings", "invite_member", "remove_member"]);
+    for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(!writers.has(tool.name));
   });
 
   it("never takes SQL: no tool has a free-text query argument", async () => {

@@ -1,4 +1,5 @@
-// The three pages a person sees while connecting the server from Claude or ChatGPT:
+// The three pages a person sees while connecting the server from Claude or ChatGPT (and, at the
+// end of this file, /accept-invitation, where an invited person joins a company):
 //   /sign-in         sign in, or create an account (open sign-up, no email verification)
 //   /choose-company  pick which company this connection works in
 //   /consent         allow or deny the app
@@ -183,6 +184,92 @@ async function answer(accept) {
 }
 document.getElementById("allow").addEventListener("click", () => answer(true));
 document.getElementById("deny").addEventListener("click", () => answer(false));
+`,
+  );
+}
+
+// /accept-invitation?id=...: where an invited person accepts, with the link invite_member gave
+// their company's admin. Not part of the OAuth flow, so it has no signed oauth_query: its own
+// small `api` helper below sends none (the shared `call` would send the invitation id as one).
+//
+// The person must be signed in to THIS server with the invited email address. Better Auth's
+// /organization/accept-invitation endpoint checks that the email matches, that the invitation is
+// still pending and not expired, and then adds them to the company with the invited role.
+export function acceptInvitationPage(): Response {
+  return page(
+    "Join a company",
+    `<div id="signed-out" hidden>
+<p>Sign in, or create an account, with the email address the invitation was sent to.</p>
+<form id="ai-sign-in">
+  <label for="ai-email">Email</label><input id="ai-email" type="email" autocomplete="email" required>
+  <label for="ai-password">Password</label><input id="ai-password" type="password" autocomplete="current-password" required>
+  <button type="submit">Sign in</button>
+</form>
+<h2>No account yet?</h2>
+<form id="ai-sign-up">
+  <label for="ai-su-name">Name</label><input id="ai-su-name" type="text" autocomplete="name" required maxlength="100">
+  <label for="ai-su-email">Email</label><input id="ai-su-email" type="email" autocomplete="email" required>
+  <label for="ai-su-password">Password (at least 8 characters)</label><input id="ai-su-password" type="password" autocomplete="new-password" required minlength="8">
+  <button type="submit">Create account</button>
+</form>
+</div>
+<div id="signed-in" hidden>
+<p>You're invited to join <strong id="company">a company</strong> as <strong id="role">a member</strong>, signed in as <strong id="me"></strong>.</p>
+<button id="accept" type="button">Accept the invitation</button>
+</div>
+<p id="done" hidden></p>`,
+    `
+const invitationId = new URLSearchParams(location.search).get("id") || "";
+async function api(method, path, body) {
+  const res = await fetch("/api/auth" + path, {
+    method,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.error || "Something went wrong (" + res.status + ").");
+  return data;
+}
+async function show() {
+  if (!invitationId) { showError("This link has no invitation in it. Ask your admin for the link again."); return; }
+  const current = await api("GET", "/get-session").catch(() => null);
+  if (!current || !current.user) { document.getElementById("signed-out").hidden = false; return; }
+  document.getElementById("signed-out").hidden = true;
+  document.getElementById("me").textContent = current.user.email;
+  try {
+    const invitation = await api("GET", "/organization/get-invitation?id=" + encodeURIComponent(invitationId));
+    document.getElementById("company").textContent = invitation.organizationName || "the company";
+    document.getElementById("role").textContent = invitation.role || "member";
+    document.getElementById("signed-in").hidden = false;
+  } catch (error) { showError(error.message + " Check that you're signed in with the email the invitation was for."); }
+}
+async function signedIn(promise) {
+  try { await promise; await show(); } catch (error) { showError(error.message); }
+}
+document.getElementById("ai-sign-in").addEventListener("submit", (event) => {
+  event.preventDefault();
+  signedIn(api("POST", "/sign-in/email", { email: document.getElementById("ai-email").value, password: document.getElementById("ai-password").value }));
+});
+document.getElementById("ai-sign-up").addEventListener("submit", (event) => {
+  event.preventDefault();
+  signedIn(api("POST", "/sign-up/email", {
+    name: document.getElementById("ai-su-name").value,
+    email: document.getElementById("ai-su-email").value,
+    password: document.getElementById("ai-su-password").value,
+  }));
+});
+document.getElementById("accept").addEventListener("click", async () => {
+  try {
+    await api("POST", "/organization/accept-invitation", { invitationId });
+    document.getElementById("signed-in").hidden = true;
+    const done = document.getElementById("done");
+    done.textContent = "You've joined " + document.getElementById("company").textContent +
+      ". To work in it from Claude or ChatGPT, disconnect the server there, connect it again, and choose this company.";
+    done.hidden = false;
+  } catch (error) { showError(error.message); }
+});
+show();
 `,
   );
 }

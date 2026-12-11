@@ -3,7 +3,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { env } from "cloudflare:workers";
 import { auth } from "./auth/auth";
 import { resolveTenant } from "./tenant";
-import { chooseCompanyPage, consentPage, signInPage } from "./auth/pages";
+import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from "./auth/pages";
 import { createServer } from "./server";
 
 // Created once, when the Worker starts. The handler keeps no request data:
@@ -98,6 +98,7 @@ export default {
     if (path === "/sign-in") return signInPage();
     if (path === "/choose-company") return chooseCompanyPage();
     if (path === "/consent") return consentPage();
+    if (path === "/accept-invitation") return acceptInvitationPage();
 
     // /mcp only with a valid token for a company the user belongs to.
     if (path === "/mcp") return protectedMcp(request);

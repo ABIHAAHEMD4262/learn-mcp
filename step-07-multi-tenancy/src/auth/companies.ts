@@ -42,3 +42,37 @@ export async function listMembers(orgId: string): Promise<CompanyMember[]> {
 export function toRole(stored: string): Role {
   return stored.split(",").map((r) => r.trim()).includes("admin") ? "admin" : "member";
 }
+
+export type MyCompany = { id: string; name: string; role: Role };
+
+// Every company a user belongs to, with their role in each, by name. Read fresh from D1.
+export async function companiesFor(userId: string): Promise<MyCompany[]> {
+  const { results } = await env.AUTH_DB.prepare(
+    `SELECT o."id" AS id, o."name" AS name, m."role" AS role
+       FROM "member" m JOIN "organization" o ON o."id" = m."organizationId"
+      WHERE m."userId" = ?
+      ORDER BY o."name"`,
+  )
+    .bind(userId)
+    .all<{ id: string; name: string; role: string }>();
+  return results.map((row) => ({ id: row.id, name: row.name, role: toRole(row.role) }));
+}
+
+// One person in one company, found by email (case-insensitive), or null.
+export async function memberByEmail(orgId: string, email: string): Promise<{ memberId: string; userId: string; role: Role } | null> {
+  const row = await env.AUTH_DB.prepare(
+    `SELECT m."id" AS memberId, m."userId" AS userId, m."role" AS role
+       FROM "member" m JOIN "user" u ON u."id" = m."userId"
+      WHERE m."organizationId" = ? AND lower(u."email") = lower(?)`,
+  )
+    .bind(orgId, email)
+    .first<{ memberId: string; userId: string; role: string }>();
+  return row ? { memberId: row.memberId, userId: row.userId, role: toRole(row.role) } : null;
+}
+
+export async function adminCount(orgId: string): Promise<number> {
+  const row = await env.AUTH_DB.prepare(`SELECT "role" AS role FROM "member" WHERE "organizationId" = ?`)
+    .bind(orgId)
+    .all<{ role: string }>();
+  return row.results.filter((r) => toRole(r.role) === "admin").length;
+}

@@ -42,11 +42,19 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   // create_order writes, so it has no "succeeds and shows nothing of B" case here. Its
   // cross-company cases are in "create_order across companies" below.
   create_order: [],
+  // Step 07's company tools. The two that only read are called here; the three that write (admin
+  // only) have their cross-company cases in test/company.test.ts.
+  list_my_companies: [{}],
+  get_company_settings: [{}],
+  update_company_settings: [],
+  invite_member: [],
+  remove_member: [],
 };
 
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.
 const COMPANY_TABLES = [
   "public.categories", "public.customers", "public.products", "public.orders", "public.order_items",
+  "public.company_settings",
   "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
@@ -84,7 +92,12 @@ beforeAll(async () => {
                lower($2) || '@tenant-b.example', $2 || ' city', $2 || ' product', $2 || ' category', '7.77', '3')`,
       [ORG_B, MARK_B],
     ],
+    // Company B's settings (0009), so the matrix has a B row to try to reach.
+    ["INSERT INTO company_settings (org_id, currency) VALUES ($1, 'EUR')", [ORG_B]],
   ]);
+  // The demo company's settings row, so the matrix finds one of A's own rows in every table. It is
+  // ordinary demo data and stays (the defaults, written once).
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
 
   // The two companies and their admins, in the test's own D1.
   await ensureCompany(DEMO_ORG, "Demo Company");
@@ -106,7 +119,7 @@ afterAll(async () => {
   await asTenant(
     env.MIGRATION_DATABASE_URL,
     ORG_B,
-    ["staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+    ["company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
       `DELETE FROM ${table} WHERE org_id = $1`,
       [ORG_B],
     ]),
