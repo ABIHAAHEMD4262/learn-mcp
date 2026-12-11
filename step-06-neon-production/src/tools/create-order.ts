@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompanyWrite } from "../db/database";
+import { forTenant } from "../db/database";
 import { type CreatedOrder, OrderProblem, insertOrder } from "../sales/create-order";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 
@@ -92,7 +92,7 @@ export function registerCreateOrder(server: McpServer, caller: Caller): void {
       for (let attempt = 1; !order; attempt++) {
         try {
           // The company comes from the verified caller, never from the arguments.
-          order = await forCompanyWrite(caller.orgId, (query) => insertOrder(query, caller.orgId, { customer, orderDate: date, items }));
+          order = await forTenant(caller, (query) => insertOrder(query, caller.orgId, { customer, orderDate: date, items }), "write");
         } catch (error) {
           if (error instanceof OrderProblem) return toolError(error.message);
           if (isNumberClash(error) && attempt < NUMBER_ATTEMPTS) continue;

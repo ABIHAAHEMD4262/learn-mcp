@@ -1,7 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Reply, addMember, call, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
+import { type Reply, addMember, asTenant, call, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
 
 // Cross-tenant suite: company A can't read or write company B's rows, through any tool or
 // straight at the database as mcp_connector.
@@ -11,8 +11,10 @@ import { type Reply, addMember, call, createUser, ensureCompany, rpc, tokenFor }
 // removes again at the end. Then:
 // 1. every tool is called as A, with every choice it offers, and B's marker must never appear;
 // 2. every tool is called as B, and the demo company's data must never appear;
-// 3. as mcp_connector with company A set, B's rows are invisible in every table and can't be changed;
-// 4. every table with an org_id column has row-level security on and forced.
+// 3. the data matrix (book lesson 19.12): as each role, mcp_connector AND the owner, with company
+//    A set, every table is read, inserted into, updated and deleted from for company B, and every
+//    attempt must be refused or touch nothing; and every tool must still show A its own data;
+// 4. every table with an org_id column has row-level security on and forced, with tenant_rows.
 //
 // TOOL_CASES lists every tool and how to call it. If someone adds a tool and doesn't add it here,
 // the first test fails, so a new tool can't skip this suite.
@@ -48,8 +50,6 @@ const COMPANY_TABLES = [
   "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
-const owner = () => neon(env.MIGRATION_DATABASE_URL);
-const connector = () => neon(env.CONNECTOR_DATABASE_URL);
 
 let tokenA: string; // Ada, an admin of the demo company
 let tokenB: string; // Ben, an admin of company B
@@ -60,10 +60,10 @@ beforeAll(async () => {
     throw new Error("These tests need CONNECTOR_DATABASE_URL (mcp_connector) and MIGRATION_DATABASE_URL (owner) for step-06-dev in .dev.vars.");
   }
 
-  // Company B's fake sales, one of each row, as the owner. Values are parameters.
-  const sql = owner();
-  await sql.transaction([
-    sql.query(
+  // Company B's fake sales, one of each row, written by the owner acting as company B (the company
+  // is set the way the seed script sets it). Values are parameters.
+  await asTenant(env.MIGRATION_DATABASE_URL, ORG_B, [
+    [
       `WITH c AS (INSERT INTO categories (org_id, name) VALUES ($1, $2 || ' category') RETURNING category_id),
             cu AS (INSERT INTO customers (org_id, name, email, city)
                    VALUES ($1, $2 || ' customer', lower($2) || '@tenant-b.example', $2 || ' city') RETURNING customer_id),
@@ -74,16 +74,16 @@ beforeAll(async () => {
        INSERT INTO order_items (org_id, order_id, line_no, product_id, quantity, unit_price)
        SELECT $1, o.order_id, 1, p.product_id, 3, 7.77 FROM o, p`,
       [ORG_B, MARK_B],
-    ),
-    sql.query(
+    ],
+    [
+      // line_id comes from its sequence (0008).
       `INSERT INTO staging.flat_sales
-         (line_id, org_id, order_number, order_date, customer_name, customer_email, customer_city,
+         (org_id, order_number, order_date, customer_name, customer_email, customer_city,
           product_name, category, unit_price, quantity)
-       SELECT COALESCE(max(line_id), 0) + 1, $1, $2 || '-1', DATE '2026-03-15', $2 || ' customer',
-              lower($2) || '@tenant-b.example', $2 || ' city', $2 || ' product', $2 || ' category', '7.77', '3'
-       FROM staging.flat_sales`,
+       VALUES ($1, $2 || '-1', DATE '2026-03-15', $2 || ' customer',
+               lower($2) || '@tenant-b.example', $2 || ' city', $2 || ' product', $2 || ' category', '7.77', '3')`,
       [ORG_B, MARK_B],
-    ),
+    ],
   ]);
 
   // The two companies and their admins, in the test's own D1.
@@ -102,12 +102,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!env.MIGRATION_DATABASE_URL) return;
-  // Children before parents, because of the foreign keys.
-  const sql = owner();
-  await sql.transaction(
-    ["staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) =>
-      sql.query(`DELETE FROM ${table} WHERE org_id = $1`, [ORG_B]),
-    ),
+  // Children before parents, because of the foreign keys. As company B, like the seed.
+  await asTenant(
+    env.MIGRATION_DATABASE_URL,
+    ORG_B,
+    ["staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+      `DELETE FROM ${table} WHERE org_id = $1`,
+      [ORG_B],
+    ]),
   );
 });
 
@@ -155,7 +157,7 @@ describe("through the tools", () => {
 
 describe("create_order across companies", () => {
   const orderCount = async (orgId: string) =>
-    (await owner().query("SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgId]))[0];
+    (await asTenant(env.MIGRATION_DATABASE_URL, orgId, [["SELECT count(*)::int AS n FROM orders WHERE org_id = $1", [orgId]]]))[0]![0];
 
   it("A can't order for B's customer or B's product, and the error is the same as for a made-up name", async () => {
     const demoBefore = await orderCount(DEMO_ORG);
@@ -181,53 +183,161 @@ describe("create_order across companies", () => {
   });
 });
 
-describe("straight at the database, as mcp_connector", () => {
-  // Runs statements with company A set, the way forCompany() does, and returns the last result.
-  async function asCompanyA(statement: string, writable = false): Promise<Record<string, unknown>[]> {
-    const sql = connector();
-    const results = await sql.transaction([
-      ...(writable ? [sql.query("SET TRANSACTION READ WRITE")] : []),
-      sql.query("SELECT set_config('app.org_id', $1, true)", [DEMO_ORG]),
-      sql.query(statement, [ORG_B]),
+// The data matrix (book lesson 19.12): the Worker's role, mcp_connector, against every company
+// table, with every kind of statement, acting as company A and aiming at company B.
+//
+// Why not the owner too: on Neon, neondb_owner has BYPASSRLS (only a superuser could remove it),
+// so no policy can bind it, FORCE or not. The matrix would just show it seeing everything. What
+// keeps that safe is that the Worker never connects as the owner: it holds no owner connection
+// string, and Hyperdrive logs in as mcp_connector. The last test below pins both facts down.
+//
+// Nothing here may ever change real data, even if a policy is broken. So every write runs as
+//   WITH changed AS (<the write> RETURNING 1) SELECT <always an error>
+// in one transaction, and the error code says what happened, then everything rolls back:
+//   42501  refused: a missing privilege or row-level security's WITH CHECK said no   (good)
+//   22012  allowed, but it touched no rows (row-level security hid B's rows)          (good)
+//   22P02  allowed, and it changed rows                                               (a leak)
+//   other  (for example 23503, a foreign key) the write got past row-level security   (a leak)
+const NOTHING_CHANGED = "22012";
+const REFUSED = "42501";
+
+const ROLES = {
+  mcp_connector: () => env.CONNECTOR_DATABASE_URL,
+} as const;
+
+async function attempt(url: string, write: string): Promise<string> {
+  try {
+    await asTenant(url, DEMO_ORG, [
+      [
+        `WITH changed AS (${write} RETURNING 1)
+         SELECT CASE WHEN count(*) = 0 THEN 1 / (count(*) - count(*)) ELSE ('rows changed: ' || count(*))::int END FROM changed`,
+        [ORG_B],
+      ],
     ]);
-    return results.at(-1) as Record<string, unknown>[];
+    return "committed"; // impossible: the SELECT above always fails
+  } catch (error) {
+    return String((error as { code?: string }).code ?? (error as Error).message);
+  }
+}
+
+// A copy of one of company A's own rows, relabelled as company B's. Identity columns are copied
+// too (OVERRIDING SYSTEM VALUE), so the insert needs no knowledge of each table's columns.
+const insertForB = (table: string) =>
+  `INSERT INTO ${table} OVERRIDING SYSTEM VALUE
+   SELECT (jsonb_populate_record(NULL::${table}, to_jsonb(r) || jsonb_build_object('org_id', $1::text))).*
+   FROM (SELECT * FROM ${table} LIMIT 1) r`;
+
+describe("the data matrix: as company A, against company B", () => {
+  for (const [role, url] of Object.entries(ROLES)) {
+    describe(role, () => {
+      it.each(COMPANY_TABLES)(`%s: sees A's own rows, and none of B's even asked for by org_id`, async (table) => {
+        const [[row]] = await asTenant(
+          url(),
+          DEMO_ORG,
+          [[`SELECT count(*) FILTER (WHERE org_id = 'demo')::int AS own, count(*) FILTER (WHERE org_id <> 'demo')::int AS others FROM ${table}`]],
+          { write: false },
+        );
+        expect(row!.others, `${role} sees another company's rows in ${table}`).toBe(0);
+        expect(row!.own as number, `${role} can't see company A's own rows in ${table}`).toBeGreaterThan(0);
+      });
+
+      it.each(COMPANY_TABLES)("%s: can't insert a row for B", async (table) => {
+        expect(await attempt(url(), insertForB(table))).toBe(REFUSED);
+      });
+
+      it.each(COMPANY_TABLES)("%s: can't update B's rows, or move A's own rows to B", async (table) => {
+        for (const write of [
+          `UPDATE ${table} SET org_id = org_id WHERE org_id = $1`,
+          `UPDATE ${table} SET org_id = $1 WHERE ctid = (SELECT ctid FROM ${table} LIMIT 1)`,
+        ]) {
+          const result = await attempt(url(), write);
+          expect([REFUSED, NOTHING_CHANGED], `${role}: ${write}`).toContain(result);
+          // Moving A's own row to B must be refused outright: it is visible, so only WITH CHECK
+          // (or a missing UPDATE privilege) can stop it.
+          if (write.includes("ctid")) expect(result, `${role}: ${write}`).toBe(REFUSED);
+        }
+      });
+
+      it.each(COMPANY_TABLES)("%s: can't delete B's rows", async (table) => {
+        expect([REFUSED, NOTHING_CHANGED]).toContain(await attempt(url(), `DELETE FROM ${table} WHERE org_id = $1`));
+      });
+
+      it("with no company set, every table shows no rows at all", async () => {
+        for (const table of COMPANY_TABLES) {
+          expect(await neon(url()).query(`SELECT count(*)::int AS n FROM ${table}`), `${role} ${table}`).toEqual([{ n: 0 }]);
+        }
+      });
+    });
   }
 
-  it.each(COMPANY_TABLES)("%s: with company A set, B's rows are invisible, even asked for by org_id", async (table) => {
-    const [row] = await asCompanyA(
-      `SELECT count(*) FILTER (WHERE org_id = $1)::int AS b_rows, count(*) FILTER (WHERE org_id <> 'demo')::int AS other_rows FROM ${table}`,
-    );
-    expect(row).toEqual({ b_rows: 0, other_rows: 0 });
+  it("company B's rows are all still there afterwards", async () => {
+    const [[b]] = await asTenant(env.MIGRATION_DATABASE_URL, ORG_B, [
+      ["SELECT (SELECT count(*) FROM orders WHERE org_id = $1)::int AS orders, (SELECT count(*) FROM order_items WHERE org_id = $1)::int AS lines", [ORG_B]],
+    ]);
+    expect(b).toEqual({ orders: 1, lines: 1 });
   });
 
-  it("with no company set, every table shows no rows at all", async () => {
-    for (const table of COMPANY_TABLES) {
-      expect(await connector().query(`SELECT count(*)::int AS n FROM ${table}`), table).toEqual([{ n: 0 }]);
-    }
-  });
-
+  // The tools' side of the matrix: as company A, every tool that reads sales shows A's OWN data.
+  // An empty answer would mean a query ran without the company set (outside forTenant), where
+  // row-level security quietly hides every row.
   it.each([
-    ["INSERT", "INSERT INTO categories (org_id, name) VALUES ($1, 'written by A')"],
-    // mcp_connector MAY insert orders, so here it is row-level security's WITH CHECK, not a
-    // missing privilege, that refuses an order written for company B while A is set.
-    ["INSERT an order for", "INSERT INTO orders (org_id, order_number, customer_id, order_date) VALUES ($1, 'written by A', 1, current_date)"],
-    ["UPDATE", "UPDATE categories SET name = 'changed by A' WHERE org_id = $1"],
-    ["DELETE", "DELETE FROM order_items WHERE org_id = $1"],
-  ])("can't %s company B's rows, even in a writable transaction", async (_, statement) => {
-    await expect(asCompanyA(statement, true)).rejects.toMatchObject({ code: "42501" });
-    const [b] = await owner().query("SELECT count(*)::int AS n FROM order_items WHERE org_id = $1", [ORG_B]);
-    expect(b).toEqual({ n: 1 });
+    ["answer_business_question", { question: "monthly_revenue" }, (s: Record<string, unknown>) => (s.rows as unknown[]).length],
+    ["answer_business_question", { question: "top_products" }, (s: Record<string, unknown>) => (s.rows as unknown[]).length],
+    ["compare_designs", { comparison: "customer_cities" }, (s: Record<string, unknown>) => Math.min((s.flat as unknown[]).length, (s.normalized as unknown[]).length)],
+    ["list_orders", {}, (s: Record<string, unknown>) => (s.orders as unknown[]).length],
+    ["get_sales_summary", { groupBy: "month" }, (s: Record<string, unknown>) => (s.groups as unknown[]).length],
+  ] as const)("%s %j shows company A its own data", async (tool, args, size) => {
+    const reply = await call(tokenA, tool, args);
+    ok(reply, tool);
+    expect(size(reply.result?.structuredContent ?? {}), `${tool} returned nothing for company A`).toBeGreaterThan(0);
+  });
+});
+
+describe("the database's own settings", () => {
+  it("the Worker's role is mcp_connector, which can't bypass the policies; the owner can, so the Worker never uses it", async () => {
+    // The local stand-in for Hyperdrive's login (cloudflare.config.ts reads the same variable).
+    expect(new URL(env.CONNECTOR_DATABASE_URL).username).toBe("mcp_connector");
+    const roles = await neon(env.CONNECTOR_DATABASE_URL).query(
+      "SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname IN ('mcp_connector', 'neondb_owner') ORDER BY rolname",
+    );
+    expect(roles).toEqual([
+      { rolname: "mcp_connector", rolbypassrls: false },
+      { rolname: "neondb_owner", rolbypassrls: true },
+    ]);
   });
 
-  it("every table with an org_id column has row-level security on and forced", async () => {
-    const tables = await connector().query(`
-      SELECT n.nspname || '.' || c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced
+  it("every table with an org_id column has row-level security on, forced, with the tenant_rows policy only", async () => {
+    const tables = await neon(env.CONNECTOR_DATABASE_URL).query(`
+      SELECT n.nspname || '.' || c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced,
+             (SELECT array_agg(p.polname::text ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped
       WHERE c.relkind = 'r' AND n.nspname IN ('public', 'staging')
       ORDER BY 1`);
     expect(tables.map((t) => t.name).sort()).toEqual([...COMPANY_TABLES].sort());
-    for (const t of tables) expect({ enabled: t.enabled, forced: t.forced }, String(t.name)).toEqual({ enabled: true, forced: true });
+    for (const t of tables) {
+      expect({ enabled: t.enabled, forced: t.forced, policies: t.policies }, String(t.name)).toEqual({
+        enabled: true,
+        forced: true,
+        policies: ["tenant_rows"],
+      });
+    }
+  });
+
+  it("each policy compares org_id with app.tenant_id, for both reading and writing", async () => {
+    const policies = await neon(env.CONNECTOR_DATABASE_URL).query(`
+      SELECT polrelid::regclass::text AS table_name, pg_get_expr(polqual, polrelid) AS using_expr,
+             pg_get_expr(polwithcheck, polrelid) AS check_expr, polroles::regrole[]::text[] AS roles
+      FROM pg_policy WHERE polname = 'tenant_rows'`);
+    expect(policies.length).toBe(COMPANY_TABLES.length);
+    const rule = "(org_id = current_setting('app.tenant_id'::text, true))";
+    for (const p of policies) {
+      expect({ using: p.using_expr, check: p.check_expr, roles: p.roles }, String(p.table_name)).toEqual({
+        using: rule,
+        check: rule,
+        roles: ["-"], // "-" is PUBLIC: every role, the owner included
+      });
+    }
   });
 });

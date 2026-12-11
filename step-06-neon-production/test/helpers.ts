@@ -1,4 +1,5 @@
 import { env, exports } from "cloudflare:workers";
+import { neon } from "@neondatabase/serverless";
 import { expect } from "vitest";
 import { auth } from "../src/auth/auth";
 import { companyIdsFor } from "../src/auth/companies";
@@ -102,4 +103,27 @@ export async function ensureCompany(orgId: string, name: string): Promise<void> 
   )
     .bind(orgId, name, `${orgId}-${crypto.randomUUID().slice(0, 8)}`, new Date().toISOString())
     .run();
+}
+
+// Runs statements in ONE transaction with app.tenant_id set to a company, the way forTenant()
+// does in the Worker (db/migrations/0008). Tests that seed, count or clean up company rows say
+// which company they act as, like the seed script. (On Neon the owner has BYPASSRLS, so for the
+// owner this is good practice rather than a lock; every statement filters by org_id as well.)
+// Returns each statement's rows, in order.
+export async function asTenant(
+  connectionString: string,
+  orgId: string,
+  statements: [text: string, params?: unknown[]][],
+  { write = true }: { write?: boolean } = {},
+): Promise<[Record<string, unknown>[], ...Record<string, unknown>[][]]> {
+  const sql = neon(connectionString);
+  const results = await sql.transaction(
+    [
+      sql.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]),
+      ...statements.map(([text, params]) => sql.query(text, params ?? [])),
+    ],
+    { readOnly: !write },
+  );
+  // At least one statement is always given, so there is always a first result.
+  return results.slice(1) as [Record<string, unknown>[], ...Record<string, unknown>[][]];
 }

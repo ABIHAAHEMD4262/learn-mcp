@@ -9,8 +9,8 @@ import { chooseTarget } from "./target.ts";
 //   npm run db:seed -- <your-company-id> --target=step-06     step-06, the deployed branch
 //
 // It connects as the owner role (MIGRATION_DATABASE_URL or STEP06_MIGRATION_DATABASE_URL),
-// because the Worker's mcp_reader can't write. Row-level security (0006) lets the owner read
-// and write every company's rows; that is what lets it copy demo rows into your company.
+// because the Worker's mcp_connector may only add orders. It sets the company for each half of
+// the copy, as described below.
 //
 // Safe to run twice: rows are matched by their natural keys (category and product name, customer
 // email, order number), the spreadsheet is copied only once, and anything already there is
@@ -35,56 +35,66 @@ try {
 const url = target.url;
 console.log(`Branch: ${target.branch}.`);
 
+// The copy happens in two halves of ONE transaction, each with the company set the way the
+// Worker sets it (db/migrations/0008):
+//   1. as "demo": copy the demo rows into temporary tables (private to this connection, dropped
+//      at COMMIT);
+//   2. as your company: insert from those temporary tables, looking up the new IDs by natural key.
+//
+// On Neon, neondb_owner has BYPASSRLS, which only a superuser could remove, so the policies don't
+// actually bind this script. Every statement therefore also names its company itself: the
+// snapshot says WHERE org_id = 'demo' (CREATE TABLE AS can't take a $1 parameter, and DEMO_ORG is
+// a fixed constant, never input), and every insert writes org_id = $1. Setting the company anyway
+// means the script works unchanged for a role without BYPASSRLS.
+const SNAPSHOT = ["staging.flat_sales", "categories", "customers", "products", "orders", "order_items"].map(
+  (table) => `CREATE TEMP TABLE demo_${table.replace("staging.", "")} ON COMMIT DROP AS SELECT * FROM ${table} WHERE org_id = '${DEMO_ORG}'`,
+);
+
 // One statement per table, parents before children, each copying the demo rows into the target
-// company ($2) and looking up the new IDs by natural key.
+// company ($1) from the snapshot, and looking up the new IDs by natural key.
 const STEPS: [table: string, sql: string][] = [
   // The flat spreadsheet too, so compare_designs has your company's own "before" to compare.
-  // Its line_id is the sheet's row number and unique across the table, so the copies are
-  // numbered after the highest existing row. Skipped if the company already has a sheet.
+  // line_id comes from its sequence (0008). Skipped if the company already has a sheet.
   ["staging.flat_sales", `
     INSERT INTO staging.flat_sales
-      (line_id, org_id, order_number, order_date, customer_name, customer_email, customer_city,
+      (org_id, order_number, order_date, customer_name, customer_email, customer_city,
        product_name, category, unit_price, quantity)
-    SELECT (SELECT COALESCE(max(line_id), 0) FROM staging.flat_sales) + row_number() OVER (ORDER BY line_id),
-           $2, order_number, order_date, customer_name, customer_email, customer_city,
+    SELECT $1, order_number, order_date, customer_name, customer_email, customer_city,
            product_name, category, unit_price, quantity
-    FROM staging.flat_sales
-    WHERE org_id = $1
-      AND NOT EXISTS (SELECT 1 FROM staging.flat_sales WHERE org_id = $2)`],
+    FROM demo_flat_sales
+    WHERE NOT EXISTS (SELECT 1 FROM staging.flat_sales WHERE org_id = $1)
+    ORDER BY line_id`],
   ["categories", `
     INSERT INTO categories (org_id, name)
-    SELECT $2, name FROM categories WHERE org_id = $1
+    SELECT $1, name FROM demo_categories
     ON CONFLICT (org_id, name) DO NOTHING`],
   ["customers", `
     INSERT INTO customers (org_id, name, email, city)
-    SELECT $2, name, email, city FROM customers WHERE org_id = $1
+    SELECT $1, name, email, city FROM demo_customers
     ON CONFLICT (org_id, email) DO NOTHING`],
   ["products", `
     INSERT INTO products (org_id, name, category_id, list_price)
-    SELECT $2, p.name, tc.category_id, p.list_price
-    FROM products p
-    JOIN categories dc ON dc.org_id = $1 AND dc.category_id = p.category_id
-    JOIN categories tc ON tc.org_id = $2 AND tc.name = dc.name
-    WHERE p.org_id = $1
+    SELECT $1, p.name, tc.category_id, p.list_price
+    FROM demo_products p
+    JOIN demo_categories dc ON dc.category_id = p.category_id
+    JOIN categories tc ON tc.org_id = $1 AND tc.name = dc.name
     ON CONFLICT (org_id, name) DO NOTHING`],
   ["orders", `
     INSERT INTO orders (org_id, order_number, customer_id, order_date)
-    SELECT $2, o.order_number, tc.customer_id, o.order_date
-    FROM orders o
-    JOIN customers dc ON dc.org_id = $1 AND dc.customer_id = o.customer_id
-    JOIN customers tc ON tc.org_id = $2 AND tc.email = dc.email
-    WHERE o.org_id = $1
+    SELECT $1, o.order_number, tc.customer_id, o.order_date
+    FROM demo_orders o
+    JOIN demo_customers dc ON dc.customer_id = o.customer_id
+    JOIN customers tc ON tc.org_id = $1 AND tc.email = dc.email
     ORDER BY o.order_date, o.order_number
     ON CONFLICT (org_id, order_number) DO NOTHING`],
   ["order_items", `
     INSERT INTO order_items (org_id, order_id, line_no, product_id, quantity, unit_price)
-    SELECT $2, tor.order_id, i.line_no, tp.product_id, i.quantity, i.unit_price
-    FROM order_items i
-    JOIN orders   dor ON dor.org_id = $1 AND dor.order_id = i.order_id
-    JOIN orders   tor ON tor.org_id = $2 AND tor.order_number = dor.order_number
-    JOIN products dp  ON dp.org_id = $1 AND dp.product_id = i.product_id
-    JOIN products tp  ON tp.org_id = $2 AND tp.name = dp.name
-    WHERE i.org_id = $1
+    SELECT $1, tor.order_id, i.line_no, tp.product_id, i.quantity, i.unit_price
+    FROM demo_order_items i
+    JOIN demo_orders   dor ON dor.order_id = i.order_id
+    JOIN orders        tor ON tor.org_id = $1 AND tor.order_number = dor.order_number
+    JOIN demo_products dp  ON dp.product_id = i.product_id
+    JOIN products      tp  ON tp.org_id = $1 AND tp.name = dp.name
     ON CONFLICT (org_id, order_id, line_no) DO NOTHING`],
 ];
 
@@ -99,8 +109,14 @@ try {
 try {
   // All or nothing: a company never ends up with orders but no order lines.
   await client.query("BEGIN");
+  // 1. As the demo company: take a private copy of its rows.
+  await client.query("SELECT set_config('app.tenant_id', $1, true)", [DEMO_ORG]);
+  for (const sql of SNAPSHOT) await client.query(sql);
+  // 2. As your company: write the copies. From here on, row-level security refuses any row
+  //    that isn't your company's.
+  await client.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
   for (const [table, sql] of STEPS) {
-    const result = await client.query(sql, [DEMO_ORG, orgId]);
+    const result = await client.query(sql, [orgId]);
     console.log(`${table}: ${result.rowCount ?? 0} row(s) copied`);
   }
   await client.query("COMMIT");

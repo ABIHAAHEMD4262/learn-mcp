@@ -12,7 +12,11 @@ import { chooseTarget } from "./target.ts";
 //   npm run db:migrate -- --dir=<folder>       step-06-dev, files from another folder (for testing
 //                                              the runner with a throwaway migration)
 //
-// The Worker's own DATABASE_URL (mcp_reader) can't run migrations: it can only read.
+// The Worker's own role (mcp_connector) can't run migrations: it can read, and only add orders.
+//
+// A migration that reads or changes company rows sets the company first, inside the file, with
+// SELECT set_config('app.tenant_id', '<company>', true), and still filters by org_id itself:
+// on Neon the owner has BYPASSRLS, so the policies (0008) don't stop it from touching every company.
 //
 // Why a script you run, and not the Worker: a migration changes the shape of the database, so it
 // should happen once, on purpose, by you, against the branch you choose. The Worker only reads rows.

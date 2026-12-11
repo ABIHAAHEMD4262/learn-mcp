@@ -7,6 +7,7 @@
     "dev": "cf dev",
     "build": "cf build",
     "deploy": "cf deploy",
+    "deploy:first": "node scripts/first-deploy.ts",
     "typecheck": "cf workers types && tsc && tsc -p test",
     "test": "vitest run",
     "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",

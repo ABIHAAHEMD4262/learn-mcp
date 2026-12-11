@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
-import { neon } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Reply, addMember, call, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
+import { type Reply, addMember, asTenant, call, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
 
 // Step 06, prompt 5: create_order, the first tool that writes.
 //
@@ -16,16 +15,17 @@ const EMAIL = `corner-${SUFFIX}@orders.example`;
 const TEA = `Tea ${SUFFIX}`;
 const RICE = `Rice ${SUFFIX}`;
 
-const owner = () => neon(env.MIGRATION_DATABASE_URL);
+// The owner, acting as this test's company, the way the seed script does.
+const asOwner = (statements: [string, unknown[]?][]) => asTenant(env.MIGRATION_DATABASE_URL, ORG, statements);
 let token: string;
 
-// Rows this company has, counted by the owner (who sees every company until prompt 6).
+// Rows this company has, counted by the owner acting as this company.
 async function counts(): Promise<{ orders: number; lines: number }> {
-  const [row] = await owner().query(
+  const [[row]] = await asOwner([[
     `SELECT (SELECT count(*) FROM orders WHERE org_id = $1)::int AS orders,
             (SELECT count(*) FROM order_items WHERE org_id = $1)::int AS lines`,
     [ORG],
-  );
+  ]]);
   return row as { orders: number; lines: number };
 }
 
@@ -33,13 +33,13 @@ beforeAll(async () => {
   if (!env.CONNECTOR_DATABASE_URL || !env.MIGRATION_DATABASE_URL) {
     throw new Error("These tests need CONNECTOR_DATABASE_URL and MIGRATION_DATABASE_URL for step-06-dev in .dev.vars.");
   }
-  await owner().query(
+  await asOwner([[
     `WITH c AS (INSERT INTO categories (org_id, name) VALUES ($1, 'Pantry') RETURNING category_id),
           cu AS (INSERT INTO customers (org_id, name, email, city) VALUES ($1, $2, $3, 'Karachi'))
      INSERT INTO products (org_id, name, category_id, list_price)
      SELECT $1, v.name, c.category_id, v.price FROM c, (VALUES ($4, 4.50::numeric), ($5, 12.25::numeric)) AS v(name, price)`,
     [ORG, CUSTOMER, EMAIL, TEA, RICE],
-  );
+  ]]);
   await ensureCompany(ORG, `Orders test ${SUFFIX}`);
   const olga = await createUser("Olga Orders");
   await addMember(olga.userId, ORG, "member");
@@ -48,12 +48,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!env.MIGRATION_DATABASE_URL) return;
-  const sql = owner();
   // Children before parents, because of the foreign keys.
-  await sql.transaction(
-    ["order_items", "orders", "products", "customers", "categories"].map((table) =>
-      sql.query(`DELETE FROM ${table} WHERE org_id = $1`, [ORG]),
-    ),
+  await asOwner(
+    ["order_items", "orders", "products", "customers", "categories"].map((table) => [`DELETE FROM ${table} WHERE org_id = $1`, [ORG]]),
   );
 });
 
@@ -99,11 +96,11 @@ describe("create_order", () => {
   });
 
   it("keeps the price it copied when the product's price changes later", async () => {
-    await owner().query("UPDATE products SET list_price = 99 WHERE org_id = $1 AND name = $2", [ORG, TEA]);
+    await asOwner([["UPDATE products SET list_price = 99 WHERE org_id = $1 AND name = $2", [ORG, TEA]]]);
     const page = (await call(token, "list_orders", { customer: CUSTOMER })).result?.structuredContent;
     const first = (page?.orders as { orderNumber: string; total: number }[]).find((o) => o.orderNumber === "SO-00001");
     expect(first?.total).toBe(38);
-    await owner().query("UPDATE products SET list_price = 4.50 WHERE org_id = $1 AND name = $2", [ORG, TEA]);
+    await asOwner([["UPDATE products SET list_price = 4.50 WHERE org_id = $1 AND name = $2", [ORG, TEA]]]);
   });
 
   it.each([

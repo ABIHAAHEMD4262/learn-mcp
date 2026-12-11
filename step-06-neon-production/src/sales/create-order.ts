@@ -1,6 +1,6 @@
 import type { Query } from "../db/database";
 
-// The writes behind create_order. Everything here runs inside one forCompanyWrite transaction,
+// The writes behind create_order. Everything here runs inside one forTenant(..., "write") transaction,
 // so if any step fails (a name that isn't found, a constraint, a lost connection) nothing at all
 // is saved: never an order without its lines, or half its lines.
 //

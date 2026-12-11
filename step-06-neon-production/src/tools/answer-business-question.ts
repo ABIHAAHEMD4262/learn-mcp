@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompany } from "../db/database";
+import { forTenant } from "../db/database";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
 import { QUESTIONS, QUESTION_NAMES, ROW_CAP, type Row } from "../sales/questions";
 import { databaseUnavailable, toolError, toolResult } from "./result";
@@ -62,7 +62,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, caller: Caller
 
       let rows: Row[];
       try {
-        rows = await forCompany<Row>(caller.orgId, chosen.sql, params);
+        rows = await forTenant(caller, (query) => query<Row>(chosen.sql, params));
       } catch (error) {
         return databaseUnavailable(error, `"${chosen.title}" could not be answered`);
       }

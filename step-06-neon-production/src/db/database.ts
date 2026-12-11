@@ -40,24 +40,40 @@ async function withClient<T>(work: (client: Client) => Promise<T>): Promise<T> {
   }
 }
 
-// Runs one fixed, parameterized query for one company. Every query that reads company data goes
-// through here, never through pg directly.
+// What forTenant hands a tool: run one fixed, parameterized query, get its rows.
+export type Query = <Row>(text: string, params: unknown[]) => Promise<Row[]>;
+
+// The tenant context: who the company is, from the verified caller (src/auth/identity.ts).
+// It is never built from tool input.
+export type TenantContext = { orgId: string };
+
+// The ONE way a tool reaches company data (book lessons 19.8 and 19.9).
 //
-// Row-level security (db/migrations/0006) shows a row only when its org_id equals the setting
-// app.org_id. This sets that setting and runs the query in ONE read-only transaction.
-// set_config(..., true) lasts only until the transaction ends, so a pooled connection can never
-// carry one company's setting into another request. With no setting, the policies match no rows.
+// It opens a transaction, sets app.tenant_id to the caller's company with
+//   SELECT set_config('app.tenant_id', $1, true)
+// (the company is a parameter, never pasted into SQL), runs the tool's queries through `query`,
+// and commits. Row-level security (db/migrations/0008) then shows and accepts only rows whose
+// org_id is that company. The `true` makes the setting last only until this transaction ends,
+// so a pooled connection can never carry one company's setting into another request. If `work`
+// throws, everything is rolled back and the error is passed on.
 //
-// orgId always comes from the verified caller (the token), never from tool input. The queries
-// keep their own `WHERE org_id = $1` too, as a second guard.
-export async function forCompany<Row>(orgId: string, text: string, params: unknown[]): Promise<Row[]> {
+// mode "read" (the default) opens a READ ONLY transaction: even a bug can't write. Only a tool
+// that writes asks for "write" (create_order).
+//
+// The queries keep their own `WHERE org_id = $1` too, as a second guard that the tests check.
+export async function forTenant<T>(
+  ctx: TenantContext,
+  work: (query: Query) => Promise<T>,
+  mode: "read" | "write" = "read",
+): Promise<T> {
   return withClient(async (client) => {
-    await client.query("BEGIN READ ONLY");
+    await client.query(mode === "write" ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
     try {
-      await client.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
-      const result = await client.query(text, params);
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);
+      const query: Query = async <Row>(text: string, params: unknown[]) => (await client.query(text, params)).rows as Row[];
+      const result = await work(query);
       await client.query("COMMIT");
-      return result.rows as Row[];
+      return result;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
       throw error;
@@ -68,27 +84,4 @@ export async function forCompany<Row>(orgId: string, text: string, params: unkno
 // For queries that read no company data, only Postgres's own catalog (describe_schema).
 export async function catalog<Row>(text: string, params: unknown[]): Promise<Row[]> {
   return withClient(async (client) => (await client.query(text, params)).rows as Row[]);
-}
-
-// What a write transaction's work is given: run one parameterized query, get its rows.
-export type Query = <Row>(text: string, params: unknown[]) => Promise<Row[]>;
-
-// Runs several queries for one company in ONE read-write transaction (step 06, create_order):
-// either every statement commits, or none does. The company is set first, exactly as in
-// forCompany, so row-level security's WITH CHECK refuses any row written for another company.
-// If `work` throws, everything it wrote is rolled back and the error is passed on.
-export async function forCompanyWrite<T>(orgId: string, work: (query: Query) => Promise<T>): Promise<T> {
-  return withClient(async (client) => {
-    await client.query("BEGIN READ WRITE");
-    try {
-      await client.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
-      const query: Query = async <Row>(text: string, params: unknown[]) => (await client.query(text, params)).rows as Row[];
-      const result = await work(query);
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    }
-  });
 }

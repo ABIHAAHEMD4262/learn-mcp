@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompany } from "../db/database";
+import { forTenant } from "../db/database";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
 import { QUESTIONS, ROW_CAP, type Row } from "../sales/questions";
 import { databaseUnavailable, toolError, toolResult } from "./result";
@@ -75,10 +75,11 @@ export function registerGetSalesSummary(server: McpServer, caller: Caller): void
       let groups: Row[];
       let totals: Totals;
       try {
-        const [groupRows, totalRows] = await Promise.all([
-          forCompany<Row>(caller.orgId, grouping.question.sql, groupParams),
-          forCompany<Totals>(caller.orgId, QUESTIONS.average_order_value.sql, base),
-        ]);
+        // Both queries in one transaction, so the groups and the totals see the same data.
+        const [groupRows, totalRows] = await forTenant(caller, async (query) => [
+          await query<Row>(grouping.question.sql, groupParams),
+          await query<Totals>(QUESTIONS.average_order_value.sql, base),
+        ] as const);
         groups = groupRows;
         totals = totalRows[0] ?? { orders: 0, revenue: 0, average_order_value: 0 };
       } catch (error) {

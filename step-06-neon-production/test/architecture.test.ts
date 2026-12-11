@@ -6,8 +6,8 @@ import { createUser, rpc, tokenFor } from "./helpers";
 // tenant safety. They need no database.
 //
 // 1. No tool input accepts a company or user ID. The company always comes from the verified token.
-// 2. Tools reach Postgres only through src/db/database.ts, and every company query is given
-//    caller.orgId (from the token), never something from the tool's arguments.
+// 2. Tools reach Postgres only through src/db/database.ts, and every company query runs inside
+//    forTenant(caller, ...), with the caller from the token, never something from the arguments.
 
 // The tool source files, as text (Vite reads them when the tests are built).
 const TOOL_SOURCES = import.meta.glob<string>("../src/tools/*.ts", { query: "?raw", import: "default", eager: true });
@@ -66,11 +66,15 @@ describe("tool code", () => {
     }
   });
 
-  it("every company query is given caller.orgId, the company from the token", () => {
+  it("every company query runs inside forTenant, for the caller from the token", () => {
     for (const [file, text] of files) {
-      for (const match of text.matchAll(/forCompany(?:Write)?(?:<[^>]*>)?\(\s*([^,]+),/g)) {
-        expect(match[1]?.trim(), file).toBe("caller.orgId");
+      // forTenant's first argument is the tenant context: always the verified caller.
+      for (const match of text.matchAll(/forTenant(?:<[^>]*>)?\(\s*([^,]+),/g)) {
+        expect(match[1]?.trim(), file).toBe("caller");
       }
+      // catalog() runs with no company set, so it is only for describe_schema's catalog reads.
+      if (!file.endsWith("describe-schema.ts")) expect(text, file).not.toMatch(/\bcatalog\b/);
     }
   });
+
 });

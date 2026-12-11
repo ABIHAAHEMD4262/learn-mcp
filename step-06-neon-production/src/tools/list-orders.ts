@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompany } from "../db/database";
+import { forTenant } from "../db/database";
 import { LIST_ORDERS_SQL, type OrderRow, decodeCursor, encodeCursor, likeText } from "../sales/orders";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
 import { databaseUnavailable, toolError, toolResult } from "./result";
@@ -95,7 +95,7 @@ export function registerListOrders(server: McpServer, caller: Caller): void {
 
       let rows: OrderRow[];
       try {
-        rows = await forCompany<OrderRow>(caller.orgId, LIST_ORDERS_SQL, params);
+        rows = await forTenant(caller, (query) => query<OrderRow>(LIST_ORDERS_SQL, params));
       } catch (error) {
         return databaseUnavailable(error, "the orders could not be listed");
       }

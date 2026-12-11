@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/identity";
-import { forCompany } from "../db/database";
+import { forTenant } from "../db/database";
 import { databaseUnavailable, toolResult } from "./result";
 
 // Runs one question twice for the caller's company: against the flat spreadsheet as it arrived
@@ -152,10 +152,9 @@ export function registerCompareDesigns(server: McpServer, caller: Caller): void 
       let flat: Row[];
       let normalized: Row[];
       try {
-        [flat, normalized] = await Promise.all([
-          forCompany<Row>(caller.orgId, chosen.flat, [caller.orgId]),
-          forCompany<Row>(caller.orgId, chosen.normalized, [caller.orgId]),
-        ]);
+        [flat, normalized] = await forTenant(caller, (query) =>
+          Promise.all([query<Row>(chosen.flat, [caller.orgId]), query<Row>(chosen.normalized, [caller.orgId])]),
+        );
       } catch (error) {
         return databaseUnavailable(error, "the two designs could not be compared");
       }
