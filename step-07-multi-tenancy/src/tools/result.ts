@@ -1,3 +1,5 @@
+import { TenantRoutingError } from "../tenant/router";
+
 // Builds a successful tool result in one consistent shape for every tool:
 //  1. a short summary written for people, which the model can repeat to the user;
 //  2. the same data as serialized JSON, because the MCP spec says a tool that returns
@@ -26,6 +28,13 @@ export function toolError(message: string) {
 // carry request details. The model gets a short message that says what happened to its request
 // and what to do, without internal details such as table names or SQL.
 export function databaseUnavailable(error: unknown, whatHappened: string) {
+  // A company whose own database isn't set up is not a temporary problem, and retrying won't help.
+  if (error instanceof TenantRoutingError) {
+    console.error(`routing error: ${error.message}`);
+    return toolError(
+      `Your company's database isn't set up yet, so ${whatHappened}. Retrying won't help: ask your Stockroom administrator to finish setting up your company.`,
+    );
+  }
   const reason = error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
   console.error(`database error: ${reason.replace(/postgres(ql)?:\/\/\S+/gi, "[connection string removed]")}`);
   return toolError(

@@ -5,15 +5,21 @@ import { bindings, defineConfig } from "cf/config";
 // Importing the entry module (not just naming its path) lets `cf workers types` type its exports,
 // which the tests call as exports.default.fetch.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+import { TENANT_DATABASES, withDatabase } from "./tenant-databases.ts";
 
 // The connection string `cf dev` and the tests use in place of Hyperdrive: mcp_connector on the
 // step-07-dev branch, from your git-ignored .dev.vars (or the environment). It is read here, when
 // the config loads, so it is never written into this file or into git.
-function localConnectionString(): string | undefined {
-	if (process.env.CONNECTOR_DATABASE_URL) return process.env.CONNECTOR_DATABASE_URL;
+// Each tenant database (tenant-databases.ts) is the same string with its own database name, because
+// they all live on the same branch and mcp_connector's password belongs to the branch.
+function localConnectionString(binding: (typeof TENANT_DATABASES)[number]["binding"]): string | undefined {
 	const file = path.join(import.meta.dirname, ".dev.vars");
-	if (!existsSync(file)) return undefined;
-	return parseEnv(readFileSync(file, "utf8")).CONNECTOR_DATABASE_URL || undefined;
+	const base =
+		process.env.CONNECTOR_DATABASE_URL ||
+		(existsSync(file) ? parseEnv(readFileSync(file, "utf8")).CONNECTOR_DATABASE_URL : undefined);
+	if (!base) return undefined;
+	const database = TENANT_DATABASES.find((db) => db.binding === binding)?.database;
+	return database ? withDatabase(base, database) : undefined;
 }
 
 // Cloudflare CLI (cf) config for step 07, copied from step 06 (which was converted from step 05's wrangler.jsonc with `cf migrate`).
@@ -53,10 +59,20 @@ export default defineConfig({
 			HYPERDRIVE: bindings.hyperdrive({
 				// learn-mcp-step-07-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
 				id: "REPLACE-WITH-STEP-07-HYPERDRIVE-ID",
-				dev: { connectionString: localConnectionString() },
+				dev: { connectionString: localConnectionString("HYPERDRIVE") },
+			}),
+			// The enterprise tier's own database (stockroom_enterprise, see tenant-databases.ts and
+			// TENANCY.md): the same branch and the same mcp_connector role, another database. A company
+			// whose row in D1's "tenants" table names this binding is routed here by src/tenant/router.ts.
+			// Query caching is off here too.
+			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
+				// learn-mcp-step-07-enterprise-db, from `npx cf hyperdrive create`.
+				id: "REPLACE-WITH-STEP-07-ENTERPRISE-HYPERDRIVE-ID",
+				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
 			}),
 			// The auth database: Better Auth's users, sessions, companies, members, OAuth clients, signing
-			// keys and rate-limit counters. D1 holds auth data only; business data lives in Neon.
+			// keys and rate-limit counters, plus the "tenants" table (each company's tier and database),
+			// which must be read before a Neon database can be chosen. Business data lives in Neon.
 			// Step 07's own database, never step 06's.
 			// Schema changes are SQL files in migrations/, applied with
 			// `npx cf d1 migrations apply <database-id> --dir migrations --local` (cf is remote by default).

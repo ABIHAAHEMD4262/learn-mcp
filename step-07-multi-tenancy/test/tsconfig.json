@@ -4,5 +4,5 @@
   "compilerOptions": {
     "types": ["node", "@cloudflare/vitest-plugin/types", "vite/client"]
   },
-  "include": ["./**/*.ts", "../src/**/*.ts", "../.cloudflare/types"]
+  "include": ["./**/*.ts", "../src/**/*.ts", "../tenant-databases.ts", "../.cloudflare/types"]
 }

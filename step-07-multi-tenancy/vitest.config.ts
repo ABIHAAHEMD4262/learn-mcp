@@ -4,6 +4,7 @@ import path from "node:path";
 import { parseEnv } from "node:util";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { withDatabase } from "./tenant-databases.ts";
 
 // The sales tools need a real Postgres, so their tests run against your Neon dev branch, with
 // the strings in .dev.vars (or in the environment):
@@ -39,6 +40,10 @@ export default defineConfig(async () => {
             // Your Neon dev branch (see devVar above).
             CONNECTOR_DATABASE_URL: devVar("CONNECTOR_DATABASE_URL"),
             MIGRATION_DATABASE_URL: devVar("MIGRATION_DATABASE_URL"),
+            // The enterprise tier's own database on the same branch, as the owner (tenant-databases.ts).
+            ENTERPRISE_MIGRATION_DATABASE_URL: devVar("MIGRATION_DATABASE_URL")
+              ? withDatabase(devVar("MIGRATION_DATABASE_URL"), "stockroom_enterprise")
+              : "",
           },
         },
       }),

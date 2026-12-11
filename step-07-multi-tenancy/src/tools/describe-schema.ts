@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { catalog } from "../db/database";
+import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolResult } from "./result";
 
 // Reads the shape of the sales tables from Postgres's own catalog, so the answer always matches
@@ -52,7 +53,7 @@ const NOTES = [
   "staging.flat_sales holds the original flat spreadsheet these tables were normalized from (see compare_designs).",
 ];
 
-export function registerDescribeSchema(server: McpServer): void {
+export function registerDescribeSchema(server: McpServer, tenant: TenantContext): void {
   server.registerTool(
     "describe_schema",
     {
@@ -70,8 +71,8 @@ export function registerDescribeSchema(server: McpServer): void {
       let constraints: ConstraintRow[];
       try {
         [columns, constraints] = await Promise.all([
-          catalog<ColumnRow>(ColumnsQuery, [TABLE_NAMES]),
-          catalog<ConstraintRow>(ConstraintsQuery, [TABLE_NAMES]),
+          catalog<ColumnRow>(tenant, ColumnsQuery, [TABLE_NAMES]),
+          catalog<ConstraintRow>(tenant, ConstraintsQuery, [TABLE_NAMES]),
         ]);
       } catch (error) {
         return databaseUnavailable(error, "the schema could not be read");

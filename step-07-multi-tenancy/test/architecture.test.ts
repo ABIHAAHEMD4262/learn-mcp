@@ -78,3 +78,22 @@ describe("tool code", () => {
   });
 
 });
+
+describe("tenant routing", () => {
+  // Every source file outside the tenant module and the database module, as text.
+  const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+  const outside = Object.entries(SOURCES).filter(([file]) => !file.includes("/src/tenant/") && !file.endsWith("/src/db/database.ts"));
+
+  it("only src/db/database.ts asks the router for a connection", () => {
+    for (const [file, text] of outside) {
+      expect(text, file).not.toMatch(/connectionStringFor|bindingFor/);
+    }
+  });
+
+  it("no tool looks at the tier or names a Hyperdrive binding", () => {
+    for (const [file, text] of Object.entries(TOOL_SOURCES)) {
+      expect(text, file).not.toMatch(/\.tier\b|\btier\s*===|enterprise/i);
+      expect(text, file).not.toMatch(/HYPERDRIVE/);
+    }
+  });
+});

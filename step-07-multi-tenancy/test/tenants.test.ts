@@ -152,7 +152,7 @@ describe("through the tools", () => {
     // And B's own data is really there, so the check above isn't passing on empty answers.
     const reply = await call(tokenB, "answer_business_question", { question: "average_order_value" });
     expect(reply.result?.structuredContent?.rows).toEqual([{ orders: 1, revenue: 23.31, average_order_value: 23.31 }]);
-  });
+  }, 180_000); // Every tool with every argument, each over a fresh local Neon connection: slow locally, fast through Hyperdrive.
 });
 
 describe("create_order across companies", () => {

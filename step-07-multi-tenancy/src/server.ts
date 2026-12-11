@@ -23,7 +23,7 @@ import { registerListOrders } from "./tools/list-orders";
 export function createServer(context: McpRequestContext): McpServer {
   const tenant = tenantFromAuthInfo(context.authInfo);
   const server = new McpServer({ name: "learn-mcp-step-07", version: "1.0.0" });
-  registerDescribeSchema(server);
+  registerDescribeSchema(server, tenant);
   registerAnswerBusinessQuestion(server, tenant);
   registerCompareDesigns(server, tenant);
   // Step 06: page through orders, and totals by month, product or customer.

@@ -1,6 +1,6 @@
-import { env } from "cloudflare:workers";
 import { Client } from "pg";
 import type { TenantContext } from "../tenant";
+import { connectionStringFor } from "../tenant/router";
 
 // The business database: Neon Postgres, reached through Cloudflare Hyperdrive (step 06).
 // (D1 stays, but only for sign-in data.)
@@ -11,7 +11,7 @@ import type { TenantContext } from "../tenant";
 // new pg Client per request, but that Client talks to Hyperdrive, which is fast, and Hyperdrive
 // hands the query to a connection it already has open.
 //
-// env.HYPERDRIVE.connectionString is made by Hyperdrive for this request; it holds no password
+// Each Hyperdrive connection string is made by Hyperdrive for this request; it holds no password
 // of ours. The real connection string, for mcp_connector (db/migrations/0007), lives only inside
 // the Hyperdrive config at Cloudflare. Locally, `cf dev` and the tests point the same binding at
 // step-07-dev instead (see cloudflare.config.ts).
@@ -23,9 +23,9 @@ const QUERY_TIMEOUT_MS = 8000;
 
 // Opens one connection for one piece of work, and always closes it. Nothing is kept between
 // requests (book lesson 17.4): the pool lives in Hyperdrive, not in the Worker's memory.
-async function withClient<T>(work: (client: Client) => Promise<T>): Promise<T> {
+async function withClient<T>(connectionString: string, work: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client({
-    connectionString: env.HYPERDRIVE.connectionString,
+    connectionString,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,
   });
@@ -66,7 +66,9 @@ export async function forTenant<T>(
   work: (query: Query) => Promise<T>,
   mode: "read" | "write" = "read",
 ): Promise<T> {
-  return withClient(async (client) => {
+  // The tenant router picks the database: the shared one for shared-tier companies, the company's
+  // own for an enterprise company. Everything below is the same for both.
+  return withClient(await connectionStringFor(ctx), async (client) => {
     await client.query(mode === "write" ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
     try {
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);
@@ -81,7 +83,9 @@ export async function forTenant<T>(
   });
 }
 
-// For queries that read no company data, only Postgres's own catalog (describe_schema).
-export async function catalog<Row>(text: string, params: unknown[]): Promise<Row[]> {
-  return withClient(async (client) => (await client.query(text, params)).rows as Row[]);
+// For queries that read no company data, only Postgres's own catalog (describe_schema). It still
+// goes to the company's own database, so an enterprise company sees the schema of the database
+// its data is really in.
+export async function catalog<Row>(ctx: TenantContext, text: string, params: unknown[]): Promise<Row[]> {
+  return withClient(await connectionStringFor(ctx), async (client) => (await client.query(text, params)).rows as Row[]);
 }
