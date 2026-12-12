@@ -1,0 +1,93 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseEnv } from "node:util";
+import { bindings, defineConfig } from "cf/config";
+// Importing the entry module (not just naming its path) lets `cf workers types` type its exports,
+// which the tests call as exports.default.fetch.
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+import { TENANT_DATABASES, withDatabase } from "./tenant-databases.ts";
+
+// The connection string `cf dev` and the tests use in place of Hyperdrive: mcp_connector on the
+// step-08-dev branch, from your git-ignored .dev.vars (or the environment). It is read here, when
+// the config loads, so it is never written into this file or into git.
+// Each tenant database (tenant-databases.ts) is the same string with its own database name, because
+// they all live on the same branch and mcp_connector's password belongs to the branch.
+function localConnectionString(binding: (typeof TENANT_DATABASES)[number]["binding"]): string | undefined {
+	const file = path.join(import.meta.dirname, ".dev.vars");
+	const base =
+		process.env.CONNECTOR_DATABASE_URL ||
+		(existsSync(file) ? parseEnv(readFileSync(file, "utf8")).CONNECTOR_DATABASE_URL : undefined);
+	if (!base) return undefined;
+	const database = TENANT_DATABASES.find((db) => db.binding === binding)?.database;
+	return database ? withDatabase(base, database) : undefined;
+}
+
+// Cloudflare CLI (cf) config for step 08, copied from step 07 (step 06 converted step 05's wrangler.jsonc with `cf migrate`).
+// Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+// The build runs through Cloudflare's Vite plugin (vite.config.ts), which also holds the zod alias.
+export default defineConfig({
+	worker: {
+		name: "learn-mcp-step-08",
+		// The day this step folder was created, in UTC. No nodejs_compat flag: from compatibility date
+		// 2026-08-04 on, Node.js compatibility is on by default. Better Auth and the MCP handler use Node
+		// APIs such as AsyncLocalStorage.
+		compatibilityDate: "2026-12-12",
+		entrypoint,
+		// Serve on workers.dev, the URL BETTER_AUTH_URL names. Preview URLs are off: they live on a
+		// different host, where token issuer and audience checks would fail and sign-in can't work.
+		workersDev: true,
+		previewUrls: false,
+		// Turns on Workers Logs, so you can see each request in the Cloudflare dashboard.
+		observability: {
+			enabled: true,
+		},
+		env: {
+			// Not secret: the Worker's public origin. Better Auth uses it as the token issuer, and
+			// `${BETTER_AUTH_URL}/mcp` as the token audience. .dev.vars overrides it with
+			// http://localhost:8787 for `npm run dev`.
+			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-08.abiha-dev.workers.dev"),
+			// A secret: only its name lives here. You set the deployed value yourself with
+			// `npx cf workers secrets update BETTER_AUTH_SECRET` in your own terminal; locally it
+			// comes from .dev.vars.
+			BETTER_AUTH_SECRET: bindings.secret(),
+			// The business database: Neon's step-08 branch as mcp_connector, through Hyperdrive. The
+			// connection string (with its password) lives only in the Hyperdrive config at Cloudflare,
+			// which you create yourself; the id below is not secret. Query caching is off for it: the
+			// cache keys on the query text, not on the company set in the transaction, so a cached
+			// answer for one company could be handed to another (book lesson 19.9). Step 05's
+			// DATABASE_URL secret is gone: the deployed Worker holds no connection string at all.
+			HYPERDRIVE: bindings.hyperdrive({
+				// learn-mcp-step-08-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
+				id: "4392a5b0297a4ddebb613a032aa5d391",
+				dev: { connectionString: localConnectionString("HYPERDRIVE") },
+			}),
+			// The enterprise tier's own database (stockroom_enterprise, see tenant-databases.ts and
+			// TENANCY.md): the same branch and the same mcp_connector role, another database. A company
+			// whose row in D1's "tenants" table names this binding is routed here by src/tenant/router.ts.
+			// Query caching is off here too.
+			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
+				// learn-mcp-step-08-enterprise-db, from `npx cf hyperdrive create`.
+				id: "2872133fe84d47c093248ed795f2ef02",
+				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
+			}),
+			// Per-company settings cache (src/company/settings.ts), always under company-scoped keys such as
+			// org:<orgId>:settings (tenantKey). Step 08's own namespace, learn-mcp-step-08-config. Locally
+			// `cf dev` and the tests use a local KV; the deployed Worker uses this id.
+			CONFIG: bindings.kv({
+				// From `npx cf kv namespaces create --title learn-mcp-step-08-config`. KV ids are not secret.
+				id: "3c6c77cd0a294347a5bef88c6ef5d656",
+			}),
+			// The auth database: Better Auth's users, sessions, companies, members, OAuth clients, signing
+			// keys and rate-limit counters, plus the "tenants" table (each company's tier and database),
+			// which must be read before a Neon database can be chosen. Business data lives in Neon.
+			// Step 08's own database, never step 07's.
+			// Schema changes are SQL files in migrations/, applied with
+			// `npx cf d1 migrations apply <database-id> --dir migrations --local` (cf is remote by default).
+			AUTH_DB: bindings.d1({
+				name: "learn-mcp-step-08-auth",
+				// From `npx cf d1 create --name learn-mcp-step-08-auth`. D1 ids are not secret.
+				id: "719964b2-29a7-464f-9b76-994185124abf",
+			}),
+		},
+	},
+});

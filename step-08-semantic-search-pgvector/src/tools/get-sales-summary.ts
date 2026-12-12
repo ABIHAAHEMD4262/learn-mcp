@@ -1,0 +1,119 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import type { TenantContext } from "../tenant";
+import { forTenant } from "../db/database";
+import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
+import { QUESTIONS, ROW_CAP, type Row } from "../sales/questions";
+import { databaseUnavailable, toolError, toolResult } from "./result";
+
+const DEFAULT_TOP = 10;
+const MAX_TOP = 25;
+
+// Each grouping reuses a reviewed query from answer_business_question, so the two tools can
+// never disagree about a number. Months come back in order (at most ROW_CAP of them); products
+// and customers come back ranked by revenue, top N only, with the rest summed as "everything else".
+const GROUPINGS = {
+  month: { question: QUESTIONS.monthly_revenue, label: "month", ranked: false },
+  product: { question: QUESTIONS.top_products, label: "product", ranked: true },
+  customer: { question: QUESTIONS.best_customers, label: "customer", ranked: true },
+} as const;
+type Grouping = keyof typeof GROUPINGS;
+const GROUPING_NAMES = Object.keys(GROUPINGS) as [Grouping, ...Grouping[]];
+
+const SummaryInput = z.object({
+  groupBy: z
+    .enum(GROUPING_NAMES, { error: `Unknown grouping. Use one of: ${GROUPING_NAMES.join(", ")}.` })
+    .describe("How to break the totals down: by month, by product or by customer."),
+  ...PeriodInput,
+  top: z
+    .number({ error: `Must be a whole number from 1 to ${MAX_TOP}.` })
+    .int({ error: `Must be a whole number from 1 to ${MAX_TOP}.` })
+    .min(1, { error: "Too small. Use at least 1." })
+    .max(MAX_TOP, { error: `Too large. Use at most ${MAX_TOP}.` })
+    .default(DEFAULT_TOP)
+    .describe(`For product and customer: how many of the biggest to list; the rest are summed together. Defaults to ${DEFAULT_TOP}. Ignored for month.`),
+});
+
+const Cell = z.union([z.string(), z.number(), z.null()]);
+
+const SummaryOutput = z.object({
+  groupBy: z.enum(GROUPING_NAMES),
+  period: PeriodOutput,
+  totals: z.object({
+    orders: z.number().int(),
+    revenue: z.number(),
+    averageOrderValue: z.number(),
+  }),
+  groups: z.array(z.record(z.string(), Cell)).describe("One row per month (in order), or the top products or customers by revenue."),
+  otherRevenue: z.number().describe("Revenue not shown in groups (the products or customers outside the top). 0 for month."),
+  truncated: z.boolean().describe(`True when there were more than ${ROW_CAP} months and only the first ${ROW_CAP} are shown.`),
+});
+
+type Totals = { orders: number; revenue: number; average_order_value: number };
+
+export function registerGetSalesSummary(server: McpServer, tenant: TenantContext): void {
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Summarize sales",
+      description:
+        "Totals for the signed-in user's company's sales, optionally for a date range: the number of orders, revenue and average order value, broken down by month, by product or by customer. " +
+        "Use this for questions like 'how did we do each month', 'what sells best' or 'who are our biggest customers'. To see individual orders, use list_orders.",
+      inputSchema: SummaryInput,
+      outputSchema: SummaryOutput,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ groupBy, from, to, top }) => {
+      const backwards = checkPeriod(from, to);
+      if (backwards) return toolError(backwards);
+
+      const grouping = GROUPINGS[groupBy];
+      // The company comes from the verified tenant, never from the arguments.
+      const base: unknown[] = [tenant.orgId, from ?? null, to ?? null];
+      const groupParams = grouping.ranked ? [...base, top] : base;
+
+      let groups: Row[];
+      let totals: Totals;
+      try {
+        // Both queries in one transaction, so the groups and the totals see the same data.
+        const [groupRows, totalRows] = await forTenant(tenant, async (query) => [
+          await query<Row>(grouping.question.sql, groupParams),
+          await query<Totals>(QUESTIONS.average_order_value.sql, base),
+        ] as const);
+        groups = groupRows;
+        totals = totalRows[0] ?? { orders: 0, revenue: 0, average_order_value: 0 };
+      } catch (error) {
+        return databaseUnavailable(error, "the sales summary could not be made");
+      }
+
+      // Months ask for ROW_CAP + 1 rows, so one extra row means there were more.
+      const truncated = !grouping.ranked && groups.length > ROW_CAP;
+      if (truncated) groups = groups.slice(0, ROW_CAP);
+
+      const shown = groups.reduce((sum, g) => sum + Number(g.revenue ?? 0), 0);
+      // Rounded to cents, so a float sum like 0.30000000000000004 never reaches the user.
+      const otherRevenue = grouping.ranked ? Math.max(0, Math.round((totals.revenue - shown) * 100) / 100) : 0;
+
+      const period = describePeriod(from, to);
+      const header =
+        `Sales ${period}: ${totals.orders} orders, revenue ${totals.revenue.toFixed(2)}, ` +
+        `average order ${totals.average_order_value.toFixed(2)}.`;
+      const body =
+        groups.length === 0
+          ? "No sales in this period."
+          : `By ${grouping.label}${grouping.ranked ? ` (top ${groups.length} by revenue)` : ""}:\n` +
+            groups.map((g) => "- " + Object.entries(g).map(([k, v]) => `${k}: ${v ?? "none"}`).join(", ")).join("\n") +
+            (otherRevenue > 0 ? `\n- everything else: revenue ${otherRevenue.toFixed(2)}` : "") +
+            (truncated ? `\n(Only the first ${ROW_CAP} months. Try a shorter date range.)` : "");
+
+      return toolResult(`${header}\n${body}`, {
+        groupBy,
+        period: { from: from ?? null, to: to ?? null },
+        totals: { orders: totals.orders, revenue: totals.revenue, averageOrderValue: totals.average_order_value },
+        groups,
+        otherRevenue,
+        truncated,
+      });
+    },
+  );
+}
