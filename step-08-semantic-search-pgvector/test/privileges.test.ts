@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const TABLE = `zz_privilege_check_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const PERMISSION_DENIED = "42501";
-const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings"];
+const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "policy_documents", "policy_passages"];
 
 const owner = () => neon(env.MIGRATION_DATABASE_URL);
 const connector = () => neon(env.CONNECTOR_DATABASE_URL);
@@ -62,14 +62,16 @@ describe("mcp_connector", () => {
        FROM unnest($1::text[]) AS t ORDER BY t`,
       [BUSINESS_TABLES],
     );
-    const writable = new Set(["orders", "order_items", "company_settings"]);
+    const writable = new Set(["orders", "order_items", "company_settings", "policy_documents", "policy_passages"]);
+    // add_policy_document (0010) replaces a document by deleting its old version.
+    const deletable = new Set(["policy_documents", "policy_passages"]);
     expect(rows).toEqual(
       [...BUSINESS_TABLES].sort().map((t) => ({
         table_name: t,
         can_select: true,
         can_insert: writable.has(t),
         can_update: false,
-        can_delete: false,
+        can_delete: deletable.has(t),
         can_truncate: false,
       })),
     );
@@ -82,6 +84,20 @@ describe("mcp_connector", () => {
               has_column_privilege(current_user, 'public.company_settings', 'org_id', 'UPDATE') AS org_id`,
     );
     expect(row).toEqual({ currency: true, threshold: true, org_id: false });
+  });
+
+  it("can use pgvector's cosine distance, <=> (0010 grants the extension's functions)", async () => {
+    const [row] = await connector().query(`SELECT '[1,0]'::vector <=> '[0,1]'::vector AS distance`);
+    expect(Number(row!.distance)).toBeCloseTo(1);
+  });
+
+  it("may change a policy document's title and date, but never its org_id (0010)", async () => {
+    const [row] = await connector().query(
+      `SELECT has_column_privilege(current_user, 'public.policy_documents', 'title', 'UPDATE') AS title,
+              has_column_privilege(current_user, 'public.policy_documents', 'org_id', 'UPDATE') AS org_id,
+              has_column_privilege(current_user, 'public.policy_passages', 'org_id', 'UPDATE') AS passage_org_id`,
+    );
+    expect(row).toEqual({ title: true, org_id: false, passage_org_id: false });
   });
 
   it("can read a table the owner created after 0007 ran", async () => {

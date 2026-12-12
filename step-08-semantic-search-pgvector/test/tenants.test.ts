@@ -24,6 +24,18 @@ const ORG_B = `zz_tenant_b_${SUFFIX}`;
 const MARK_B = `ZZB${SUFFIX}`; // in every name company B owns
 const DEMO_ORG = "demo";
 const DEMO_MARK = "Lakeside Grocers"; // a demo customer, in many answers
+// A policy document each company gets for the data matrix (0010), removed again at the end.
+const POLICY_DOC = `tenants-test-${SUFFIX}`;
+// One policy document with one passage, for the company set in the transaction. The embedding is
+// a constant vector: the matrix tests who can reach the row, not what it means.
+const POLICY_ROWS = (mark: string): [string, unknown[]][] => [
+  ["INSERT INTO policy_documents (org_id, document_id, title) VALUES (current_setting('app.tenant_id'), $1, $2)", [POLICY_DOC, `${mark} policy`]],
+  [
+    `INSERT INTO policy_passages (org_id, document_id, line, content, embedding, embedding_model)
+     VALUES (current_setting('app.tenant_id'), $1, 1, $2, array_fill(0.01::real, ARRAY[1024])::vector, 'test-matrix')`,
+    [POLICY_DOC, `${mark} rule one`],
+  ],
+];
 
 const QUESTIONS = [
   "monthly_revenue", "top_products", "best_customers", "revenue_by_category", "revenue_by_city",
@@ -54,7 +66,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.
 const COMPANY_TABLES = [
   "public.categories", "public.customers", "public.products", "public.orders", "public.order_items",
-  "public.company_settings",
+  "public.company_settings", "public.policy_documents", "public.policy_passages",
   "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
@@ -94,7 +106,11 @@ beforeAll(async () => {
     ],
     // Company B's settings (0009), so the matrix has a B row to try to reach.
     ["INSERT INTO company_settings (org_id, currency) VALUES ($1, 'EUR')", [ORG_B]],
+    // Company B's policy document and passage (0010).
+    ...POLICY_ROWS(MARK_B),
   ]);
+  // The demo company's own policy document for the matrix, removed again at the end.
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, POLICY_ROWS("Demo"));
   // The demo company's settings row, so the matrix finds one of A's own rows in every table. It is
   // ordinary demo data and stays (the defaults, written once).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
@@ -119,11 +135,15 @@ afterAll(async () => {
   await asTenant(
     env.MIGRATION_DATABASE_URL,
     ORG_B,
-    ["company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+    ["policy_passages", "policy_documents", "company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
       `DELETE FROM ${table} WHERE org_id = $1`,
       [ORG_B],
     ]),
   );
+  // The demo company's test document (its passage goes with it: ON DELETE CASCADE).
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [
+    ["DELETE FROM policy_documents WHERE org_id = $1 AND document_id = $2", [DEMO_ORG, POLICY_DOC]],
+  ]);
 });
 
 function ok(reply: Reply, label: string): string {

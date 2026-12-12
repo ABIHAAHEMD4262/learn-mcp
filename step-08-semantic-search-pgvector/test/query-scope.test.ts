@@ -21,6 +21,7 @@ const SOURCES = {
 const COMPANY_TABLES = [
   "categories", "customers", "products", "orders", "order_items",
   "flat_sales", "sales_1nf", "orders_2nf", "order_lines_2nf",
+  "policy_documents", "policy_passages",
 ];
 
 // Words that can follow a table name but are not an alias.

@@ -81,9 +81,10 @@ const STEPS: [table: string, sql: string][] = [
     INSERT INTO customers (org_id, name, email, city)
     SELECT $1, name, email, city FROM demo_customers
     ON CONFLICT (org_id, email) DO NOTHING`],
+  // The description (0010) comes too; its embedding is made later by `npm run embed`.
   ["products", `
-    INSERT INTO products (org_id, name, category_id, list_price)
-    SELECT $1, p.name, tc.category_id, p.list_price
+    INSERT INTO products (org_id, name, category_id, list_price, description)
+    SELECT $1, p.name, tc.category_id, p.list_price, p.description
     FROM demo_products p
     JOIN demo_categories dc ON dc.category_id = p.category_id
     JOIN categories tc ON tc.org_id = $1 AND tc.name = dc.name
