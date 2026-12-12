@@ -1,5 +1,6 @@
 import { Client } from "@neondatabase/serverless";
 import { chooseTarget } from "./target.ts";
+import { TENANT_DATABASES, withDatabase } from "../tenant-databases.ts";
 
 // Copies the demo company's sample sales into one real company, so your signed-in account sees
 // them through the tools. Run it with your company's ID (see NOTES.md or the step 05 thread for how
@@ -7,6 +8,7 @@ import { chooseTarget } from "./target.ts";
 //
 //   npm run db:seed -- <your-company-id>                      step-07-dev
 //   npm run db:seed -- <your-company-id> --target=step-07     step-07, the deployed branch
+//   ... --database=stockroom_enterprise                       a dedicated (enterprise) company's database
 //
 // It connects as the owner role (MIGRATION_DATABASE_URL or STEP07_MIGRATION_DATABASE_URL),
 // because the Worker's mcp_connector may only add orders. It sets the company for each half of
@@ -27,13 +29,20 @@ if (!orgId || orgId === DEMO_ORG) {
 }
 let target;
 try {
-  target = chooseTarget(args.filter((a) => a.startsWith("--")));
+  target = chooseTarget(args.filter((a) => a.startsWith("--target")));
 } catch (error) {
   console.error((error as Error).message);
   process.exit(1);
 }
-const url = target.url;
-console.log(`Branch: ${target.branch}.`);
+// Which tenant database to seed: the shared one by default, or a dedicated one by name for an
+// enterprise company (step 07). Only names in tenant-databases.ts are accepted.
+const dbFlag = args.find((a) => a.startsWith("--database="))?.slice("--database=".length) ?? "neondb";
+if (!TENANT_DATABASES.some((d) => d.database === dbFlag)) {
+  console.error(`Unknown database ${dbFlag}. Use one of: ${TENANT_DATABASES.map((d) => d.database).join(", ")}.`);
+  process.exit(1);
+}
+const url = withDatabase(target.url, dbFlag);
+console.log(`Branch: ${target.branch}. Database: ${dbFlag}.`);
 
 // The copy happens in two halves of ONE transaction, each with the company set the way the
 // Worker sets it (db/migrations/0008):

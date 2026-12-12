@@ -79,4 +79,23 @@ Checked on 2026-12-11 with `npx cf hyperdrive list`: the account has **1** Hyper
 
 ## Test results
 
-To be filled in at prompt 7, from `test/tenancy/`.
+Run on 2026-12-11 with `npx vitest run test/tenancy` (also part of `npm test`), against the step-07-dev branch: `neondb` (shared) and `stockroom_enterprise` (dedicated).
+
+`test/tenancy/` sets up two companies: **A** on the shared tier, and **B** on the dedicated tier, routed to `stockroom_enterprise` by its row in D1's `tenants` table. Each has an admin and its own customer, product, order, flat-sheet row and settings, every name carrying the company's marker. Cara is a member of both. The dedicated database also holds the demo company's sample rows, so B's tests check row-level security inside a dedicated database too, not only that the two databases are apart.
+
+| Attempt to cross the line | What the suite does | Result |
+| --- | --- | --- |
+| Every tool, every argument | A calls all 8 read tools with 19 argument sets and must never see B's marker or email; B the same for A, and must not see the demo rows that share its database. Cara, in both companies, sees only the company her token names. A coverage test fails if a tool is added without being listed. | Refused: no leak (3 tests + coverage) |
+| Guessed names | A calls `create_order` with B's customer and product: refused with the same error as a made-up name, and B's order count is unchanged. B tries A's and the demo company's names. `list_orders` filtered by the other company's customer or product finds nothing. | Refused (3 tests) |
+| Guessed order IDs | A `list_orders` cursor built from B's real order ID, and a B cursor built from a demo order ID in its own database, return only the caller's orders. | Refused (1 test) |
+| Resource URIs and prompts | Lists name nothing of B. Guessed URIs (`orders://<B>/1`, `org:<B>:settings`, `note://<B>/x`) and a prompt called with B's `org_id` return an error and no data. | Refused (2 tests) |
+| KV keys | Each company reads only its own settings, cached under `org:<orgId>:settings`. A value planted under the unscoped key `settings` and under B's key never reaches A. A key built for A can't be made to reach B's entry (`:` in a part is refused). | Refused (3 tests) |
+| A query with its WHERE removed | `SELECT DISTINCT org_id FROM <table>` with no WHERE, through `forTenant`, on all 10 company tables: A sees only A; B, routed to its own database, sees only B and none of the demo rows there. A control test shows each database really holds more than one company, so these tests could fail. | Blocked by RLS (21 tests) |
+| Switching company | A token for Ada naming B, and for Ben naming A: 403 and no data. A's admin can't change B's settings or remove B's admin. | Refused (2 tests) |
+| Access after removal | B's admin removes Cara: her B token gets 403 on the next request, her A token still works and still shows only A. | Refused at once (1 test) |
+
+**Result: 37 of 37 tests pass.** Every attempt to reach the other company failed.
+
+**Does the suite catch a real leak?** A suite that has never failed proves little (practice question 7). So we planted a bug, with Claude: `forTenant` set the company to the demo company instead of the caller's (`set_config('app.tenant_id', 'demo', true)`). With that bug, **26 of the 37 tests failed**, including the WHERE-removed tests, the tool tests and the KV tests. The bug was then removed, and the suite passed again.
+
+The whole step's suite (`npm test`, all files) also passes. When run on a home connection, a local run sometimes has one test fail with "the sales database could not be reached": that is the 5-second local connection limit to Neon, and the test passes when run again. The deployed Worker reaches Neon through Hyperdrive and doesn't have this problem.

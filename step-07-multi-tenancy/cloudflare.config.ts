@@ -58,7 +58,7 @@ export default defineConfig({
 			// DATABASE_URL secret is gone: the deployed Worker holds no connection string at all.
 			HYPERDRIVE: bindings.hyperdrive({
 				// learn-mcp-step-07-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
-				id: "REPLACE-WITH-STEP-07-HYPERDRIVE-ID",
+				id: "a989532ad8ff4fa492ed31560c8a6040",
 				dev: { connectionString: localConnectionString("HYPERDRIVE") },
 			}),
 			// The enterprise tier's own database (stockroom_enterprise, see tenant-databases.ts and
@@ -67,7 +67,7 @@ export default defineConfig({
 			// Query caching is off here too.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
 				// learn-mcp-step-07-enterprise-db, from `npx cf hyperdrive create`.
-				id: "REPLACE-WITH-STEP-07-ENTERPRISE-HYPERDRIVE-ID",
+				id: "fa301814eba04b79a01e8da5a485a5ec",
 				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
 			}),
 			// Per-company settings cache (src/company/settings.ts), always under company-scoped keys such as
@@ -75,7 +75,7 @@ export default defineConfig({
 			// `cf dev` and the tests use a local KV; the deployed Worker uses this id.
 			CONFIG: bindings.kv({
 				// From `npx cf kv namespaces create --title learn-mcp-step-07-config`. KV ids are not secret.
-				id: "REPLACE-WITH-STEP-07-CONFIG-KV-ID",
+				id: "27aab79b7b4342ebb69faa3ac857fe10",
 			}),
 			// The auth database: Better Auth's users, sessions, companies, members, OAuth clients, signing
 			// keys and rate-limit counters, plus the "tenants" table (each company's tier and database),

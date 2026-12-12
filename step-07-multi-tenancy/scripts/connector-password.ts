@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
@@ -10,8 +11,8 @@ import { chooseTarget } from "./target.ts";
 //
 //   npm run db:connector-password                      step-07-dev: also writes the new password
 //                                                      into CONNECTOR_DATABASE_URL in .dev.vars
-//   npm run db:connector-password -- --target=step-07  step-07: prints, in your terminal only, the
-//                                                      `npx cf hyperdrive create` command with it
+//   npm run db:connector-password -- --target=step-07  step-07: also puts the new password into every
+//                                                      step 07 Hyperdrive config (creating any missing)
 //
 // It connects as the owner (MIGRATION_DATABASE_URL or STEP07_MIGRATION_DATABASE_URL), which may
 // set mcp_connector's password because the owner created that role.
@@ -51,17 +52,35 @@ if (target.branch === "step-07-dev") {
   console.log("Done: mcp_connector has a new password on step-07-dev, and CONNECTOR_DATABASE_URL in .dev.vars uses it.");
 } else {
   console.log("Done: mcp_connector has a new password on step-07.");
-  console.log("Now create the Hyperdrive configs: copy each command below and run it in this terminal.");
-  console.log("Don't paste them into a chat or a file: they contain the password.\n");
-  // One Hyperdrive config per tenant database (tenant-databases.ts). They share the branch, its
-  // host and mcp_connector's password; only the database name differs. Turn query caching off on
-  // each one afterwards (see cloudflare.config.ts).
+  // One Hyperdrive config per tenant database (tenant-databases.ts). They share the branch, its host
+  // and mcp_connector's password; only the database name differs. A new password breaks every
+  // config that still has the old one, so this script puts it into ALL of them at once: it updates
+  // a config that exists and creates one that doesn't, always with query caching off. Nothing is
+  // copied or pasted, and the password is never printed: cf runs as a child process, its
+  // arguments go straight to it (no shell), and its output is read here and only ids are shown.
+  const run = (args: string[]) => {
+    const result = spawnSync(process.execPath, ["node_modules/cf/bin/cf", ...args], { encoding: "utf8" });
+    if (result.status !== 0) {
+      // Never echo cf's output: an error can repeat the request.
+      throw new Error(`cf hyperdrive ${args[1]} failed (exit code ${result.status}). Run "npx cf hyperdrive list" to check.`);
+    }
+    return result.stdout;
+  };
+  const listed = run(["hyperdrive", "list"]);
+  const configs = JSON.parse(listed.slice(listed.indexOf("["))) as { id: string; name: string }[];
+
   for (const db of TENANT_DATABASES) {
     const name = db.tier === "shared" ? "learn-mcp-step-07-db" : `learn-mcp-step-07-${db.tier}-db`;
-    console.log(`# ${db.binding} (database ${db.database})`);
-    console.log(
-      `npx cf hyperdrive create --name ${name} --origin-scheme postgres --origin-host ${host} ` +
-        `--origin-port 5432 --origin-database ${db.database} --origin-user mcp_connector --origin-password ${password}\n`,
-    );
+    const origin = { scheme: "postgres", host, port: 5432, database: db.database, user: "mcp_connector", password };
+    const existing = configs.find((c) => c.name === name);
+    if (existing) {
+      run(["hyperdrive", "edit", existing.id, "--body", JSON.stringify({ name, origin, caching: { disabled: true } })]);
+      console.log(`Updated ${name} (${db.binding}, database ${db.database}): id ${existing.id}, new password, caching off.`);
+    } else {
+      const out = run(["hyperdrive", "create", "--body", JSON.stringify({ name, origin, caching: { disabled: true } })]);
+      const id = /"id":\s*"([0-9a-f]{32})"/.exec(out)?.[1] ?? "(see npx cf hyperdrive list)";
+      console.log(`Created ${name} (${db.binding}, database ${db.database}): id ${id}, caching off.`);
+      console.log(`  Put this id in cloudflare.config.ts for ${db.binding}, then deploy.`);
+    }
   }
 }
