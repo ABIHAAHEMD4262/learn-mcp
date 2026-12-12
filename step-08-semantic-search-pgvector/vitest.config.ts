@@ -30,6 +30,9 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         config: true,
+        // No remote bindings in tests: the AI binding is never called, so the tests and CI need no
+        // network and no Cloudflare login. EMBEDDINGS=test (below) selects the test embedder.
+        remoteBindings: false,
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
@@ -37,6 +40,8 @@ export default defineConfig(async () => {
             // the http://localhost/mcp the tests call, which makes it the tokens' audience.
             BETTER_AUTH_URL: "http://localhost",
             BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
+            // The test embedder (src/search/test-embedder.ts) instead of bge-m3.
+            EMBEDDINGS: "test",
             // Your Neon dev branch (see devVar above).
             CONNECTOR_DATABASE_URL: devVar("CONNECTOR_DATABASE_URL"),
             MIGRATION_DATABASE_URL: devVar("MIGRATION_DATABASE_URL"),

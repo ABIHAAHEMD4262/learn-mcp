@@ -24,3 +24,14 @@ MIGRATION_DATABASE_URL=postgresql://neondb_owner:password@ep-dev-example-123456.
 # Only used with --target=step-08: the deployed branch, as the owner. The scripts also use it to
 # refuse to run when MIGRATION_DATABASE_URL points at step-08 by mistake.
 STEP08_MIGRATION_DATABASE_URL=postgresql://neondb_owner:password@ep-main-example-654321.us-west-2.aws.neon.tech/neondb?sslmode=require
+
+# Workers AI, for `npm run embed` (scripts/embed.ts), which embeds the policies on your machine.
+# Make a token in the Cloudflare dashboard: My Profile > API Tokens > Create Token > "Workers AI"
+# template (Workers AI Read and Edit). Deliberately NOT called CLOUDFLARE_API_TOKEN: cf would pick
+# that name up for deploys too. Your account ID is on the dashboard's Workers & Pages overview.
+WORKERS_AI_API_TOKEN=replace-with-your-workers-ai-token
+CLOUDFLARE_ACCOUNT_ID=replace-with-your-account-id
+
+# Optional: EMBEDDINGS=test makes `npm run dev` and `npm run embed` use the test embedder instead of
+# bge-m3 (no network). Leave it out to use the real model.
+# EMBEDDINGS=test

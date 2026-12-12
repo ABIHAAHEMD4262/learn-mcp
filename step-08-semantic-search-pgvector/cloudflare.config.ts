@@ -77,6 +77,14 @@ export default defineConfig({
 				// From `npx cf kv namespaces create --title learn-mcp-step-08-config`. KV ids are not secret.
 				id: "3c6c77cd0a294347a5bef88c6ef5d656",
 			}),
+			// Workers AI, for embeddings (src/search/embed.ts): bge-m3 turns a question or a policy rule
+			// into 1,024 numbers. There is no local simulation of Workers AI, so `cf dev` calls the real
+			// service with your Cloudflare login, and counts against the daily free allowance. The tests
+			// never call it: vitest.config.ts turns remote bindings off and sets EMBEDDINGS=test.
+			AI: bindings.ai(),
+			// Which embedder to use: "bge-m3" (the real model, deployed) or "test" (the test embedder,
+			// in the tests and CI). Not secret. .dev.vars can set EMBEDDINGS=test for `npm run dev`.
+			EMBEDDINGS: bindings.text("bge-m3"),
 			// The auth database: Better Auth's users, sessions, companies, members, OAuth clients, signing
 			// keys and rate-limit counters, plus the "tenants" table (each company's tier and database),
 			// which must be read before a Neon database can be chosen. Business data lives in Neon.
