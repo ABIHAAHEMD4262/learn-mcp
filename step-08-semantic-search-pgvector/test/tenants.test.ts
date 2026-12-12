@@ -61,6 +61,10 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   update_company_settings: [],
   invite_member: [],
   remove_member: [],
+  // Step 08's search tools: a question that matches a rule, one that matches nothing, and a product
+  // request. Company B's own search fixtures are in test/search.test.ts.
+  search_sales_policy: [{ question: "How much discount can a new customer get?" }, { question: "What is the weather on Mars today?" }],
+  find_products: [{ need: "spray for wiping tables" }, { need: "something to clean kitchen counters", limit: 10 }],
 };
 
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.
@@ -172,7 +176,7 @@ describe("through the tools", () => {
         expect(text, label).not.toContain(benEmail);
       }
     }
-  });
+  }, 180_000); // Every tool with every argument over fresh local Neon connections, like the test below.
 
   it("company B sees its own row and never company A's", async () => {
     for (const [tool, cases] of Object.entries(TOOL_CASES)) {

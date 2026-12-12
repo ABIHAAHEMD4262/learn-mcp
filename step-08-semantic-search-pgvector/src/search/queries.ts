@@ -1,0 +1,44 @@
+// The fixed, reviewed SQL for search by meaning (book lessons 19.13 and 19.14). The tools run it
+// through forTenant(), so row-level security already limits it to the caller's company; each
+// query also says WHERE org_id = $1, the second guard every company query here has.
+//
+// $2 is the question's embedding in pgvector's text form, cast with ::vector. $3 is the model
+// that made it: only rows embedded by the SAME model are compared, because distances between
+// two models' vectors mean nothing (src/search/embed.ts).
+//
+// <=> is pgvector's cosine distance: 0 means the same direction, 2 the opposite. Similarity is
+// 1 - distance, so 1 is a perfect match. ORDER BY the distance itself (not the similarity) lets
+// an index on the column be used later (prompt 8).
+
+export const POLICY_SEARCH_SQL = `
+  SELECT p.document_id,
+         d.title,
+         p.line,
+         p.content,
+         (1 - (p.embedding <=> $2::vector))::float8 AS similarity
+  FROM policy_passages p
+  JOIN policy_documents d ON d.org_id = p.org_id AND d.document_id = p.document_id
+  WHERE p.org_id = $1
+    AND p.embedding_model = $3
+  ORDER BY p.embedding <=> $2::vector
+  LIMIT $4`;
+
+export type PassageRow = { document_id: string; title: string; line: number; content: string; similarity: number };
+
+export const PRODUCT_SEARCH_SQL = `
+  SELECT p.name,
+         c.name AS category,
+         p.list_price::float8 AS list_price,
+         p.description,
+         (1 - (p.description_embedding <=> $2::vector))::float8 AS similarity
+  FROM products p
+  JOIN categories c ON c.org_id = p.org_id AND c.category_id = p.category_id
+  WHERE p.org_id = $1
+    AND p.description_model = $3
+  ORDER BY p.description_embedding <=> $2::vector
+  LIMIT $4`;
+
+export type ProductRow = { name: string; category: string; list_price: number; description: string; similarity: number };
+
+// Rounds a similarity for people and the model: three decimals are plenty to compare matches.
+export const round3 = (n: number) => Math.round(n * 1000) / 1000;

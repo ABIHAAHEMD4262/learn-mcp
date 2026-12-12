@@ -10,6 +10,8 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
+import { registerFindProducts } from "./tools/find-products";
+import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 
 // The factory: called once per request, so each request gets its own server and nothing from
 // one request can leak into another. The sales data lives in Neon Postgres, not here.
@@ -39,5 +41,8 @@ export function createServer(context: McpRequestContext): McpServer {
   registerListMyCompanies(server, tenant);
   registerCompanySettings(server, tenant);
   registerMemberTools(server, tenant);
+  // Step 08: search by meaning, citing what it found or saying the policies don't cover it.
+  registerSearchSalesPolicy(server, tenant);
+  registerFindProducts(server, tenant);
   return server;
 }

@@ -34,6 +34,10 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   update_company_settings: [],
   invite_member: [],
   remove_member: [],
+  // Step 08: search by meaning. test/search.test.ts has the fixtures that prove each company finds
+  // only its own rules and products.
+  search_sales_policy: [{ question: "How much discount can a new customer get?" }],
+  find_products: [{ need: "spray for wiping tables" }],
 };
 
 // The tables that hold company rows (the same list in both databases).

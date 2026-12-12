@@ -60,3 +60,12 @@ export async function embed(env: EmbedEnv, texts: string[]): Promise<Embeddings>
 export function toVectorLiteral(vector: number[]): string {
   return `[${vector.join(",")}]`;
 }
+
+// The lowest similarity (1 - cosine distance) that still counts as an answer, per model. Below it,
+// the search abstains instead of passing a weak match to the model as if it were the policy.
+// Each model spreads its similarities differently, so each needs its own number:
+//   - test-lexicon-v1: texts that share a couple of words score about 0.3 to 0.7, unrelated ones 0
+//     to about 0.15.
+//   - bge-m3: a starting value from the plan. Step 8's eval (prompt 7) measures it on real
+//     questions and may move it.
+export const MIN_SIMILARITY: Record<string, number> = { [TEST_MODEL]: 0.3, [BGE_M3]: 0.5 };
