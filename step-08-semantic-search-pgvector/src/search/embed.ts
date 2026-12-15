@@ -66,6 +66,7 @@ export function toVectorLiteral(vector: number[]): string {
 // Each model spreads its similarities differently, so each needs its own number:
 //   - test-lexicon-v1: texts that share a couple of words score about 0.3 to 0.7, unrelated ones 0
 //     to about 0.15.
-//   - bge-m3: a starting value from the plan. Step 8's eval (prompt 7) measures it on real
-//     questions and may move it.
-export const MIN_SIMILARITY: Record<string, number> = { [TEST_MODEL]: 0.3, [BGE_M3]: 0.5 };
+//   - bge-m3: set from the retrieval eval (npm run eval:retrieval -- --model=bge-m3). The lowest
+//     expected passage scored 0.632 and the highest off-topic question 0.518, so 0.58 sits in the
+//     middle of that gap. At 0.5 the off-topic warehouse-hours question got a returns passage.
+export const MIN_SIMILARITY: Record<string, number> = { [TEST_MODEL]: 0.3, [BGE_M3]: 0.58 };

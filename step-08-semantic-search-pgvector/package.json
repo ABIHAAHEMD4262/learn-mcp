@@ -13,7 +13,8 @@
     "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
     "db:seed": "node --env-file=.dev.vars scripts/seed-company.ts",
     "db:connector-password": "node --env-file=.dev.vars scripts/connector-password.ts",
-    "embed": "node --env-file=.dev.vars scripts/embed.ts"
+    "embed": "node --env-file=.dev.vars scripts/embed.ts",
+    "eval:retrieval": "node --env-file-if-exists=.dev.vars scripts/eval-retrieval.ts"
   },
   "dependencies": {
     "@better-auth/mcp": "1.7.29",
