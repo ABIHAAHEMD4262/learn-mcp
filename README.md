@@ -14,7 +14,7 @@ Welcome, readers of [The AI Agent Factory](https://agentfactory.panaversity.org/
 > [!TIP]
 > **💰 On a budget?** Start with our student guide **[Affordable Agentic AI Development](docs/affordable-agentic-ai.md)**: which AI tools are free, what is worth paying for, and how to compare costs before you buy. Then read **[The Quratulain Zero-Cost AI Workflow](docs/quratulain-zero-cost-ai-workflow.md)**, how the first learner to complete this bootcamp did it for $0 of new spending. See also [What it costs](#what-it-costs) for this bootcamp.
 
-> **🎓 Taking this bootcamp in a class? Start with the [Student Guide](docs/student-guide.md).** It explains how the classes work and, for each of the 15 classes, what you will be able to do, what you build, what happens in class and at home, and what to read before the next class.
+> **🎓 Taking this bootcamp in a class?** Two pages, two jobs. At the start of the semester, set up with the **[Student Guide](docs/student-guide.md#start-here-at-the-start-of-the-semester)**: what you need, Step 00 and the two bootcamp skills, how classes work, the free route, grading and the rules. Every week after that, work from **[Your class, week by week](docs/classes/README.md)** and the class's workspace: the reading before class, a 3-hour plan, today's prompts copied from the steps, and the home work. The [semester edition](docs/semester-edition.md) has the timetable of the 15 classes. In a class you submit after each milestone; on your own or in the hackathon, you submit once at the end.
 
 MCP turns two! Anthropic released the Model Context Protocol in November 2024. What started as a way to connect AI apps to tools and data is now becoming the standard for how agents communicate and orchestrate work. MCP also standardizes interactive apps that render inside the chat, through the MCP Apps extension.
 
@@ -241,6 +241,15 @@ They live in [`.claude/skills/`](.claude/skills/). In the **Code** tab of Claude
 Then type `/` in a thread's prompt box: you should see `build-mcp-server`, `build-mcp-app` and `build-mcpb`. Anthropic's help pages: [Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude) and [Skills overview](https://claude.com/docs/skills/overview). Menu names are from those pages as of November 2026 and may change.
 
 **In a cloud session** (for long jobs, [How we work](#how-we-work-local-first-human-in-the-loop) step 5), installed plugins don't load, but you don't need them: the session works on a copy of your fork, and the skills come with it from `.claude/skills/`.
+
+### Your two bootcamp skills
+
+Two more skills are the bootcamp's own, made for these steps. Add them to your Claude account in Step 00, the same way as above: upload the zips in [`skills/`](skills/) under **Customize → Skills**. (They are also in `.claude/skills/`, so the Code tab and cloud sessions have them already.)
+
+- **work-checker** checks a step before you commit it. Code checks the files, `NOTES.md`, secrets, what must never be committed, the bootcamp's stack and tenant-isolation rules and, in your project thread, runs the typecheck, the tests and the architecture check, and calls your deployed `/mcp` URL as a stranger would, to see that it answers and, from step 4, refuses anyone who hasn't signed in; then Claude reviews the step's submission checklist against your files and gives you leads with quotes. It never fixes your work or grades it. In the step's thread: `Use the work-checker skill to check my step 07 before I commit.` ([how it works](docs/work-checker.md))
+- **practice-questions** asks you a step's or a class's practice questions one at a time, gives the verdict only after you answer, explains why, and answers your questions; it also brings in the book's own lesson quizzes and can write new questions. It can also run step 24's Mock A and Mock B as timed 120-minute sittings with no help until the end (or you sit them on paper), but never the book's sample exam. In the chat tab: `Practice questions for step 7.` ([how it works](docs/practice-questions.md))
+
+Practice questions read the book from its website, so in **Settings → Capabilities**, allow network access for code with `agentfactory.panaversity.org` among the allowed domains (or all domains).
 
 ## Roadmap
 
