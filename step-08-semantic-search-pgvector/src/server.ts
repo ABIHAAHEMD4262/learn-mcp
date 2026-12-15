@@ -10,6 +10,7 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
+import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 
@@ -44,5 +45,7 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 08: search by meaning, citing what it found or saying the policies don't cover it.
   registerSearchSalesPolicy(server, tenant);
   registerFindProducts(server, tenant);
+  // Admins add or replace policy documents.
+  registerAddPolicyDocument(server, tenant);
   return server;
 }

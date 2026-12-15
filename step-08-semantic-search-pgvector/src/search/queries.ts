@@ -42,3 +42,21 @@ export type ProductRow = { name: string; category: string; list_price: number; d
 
 // Rounds a similarity for people and the model: three decimals are plenty to compare matches.
 export const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+// add_policy_document (prompt 6): replace one document in ONE transaction. Deleting the document
+// deletes its old passages too (ON DELETE CASCADE), so a rule removed from the text disappears.
+export const DELETE_DOCUMENT_SQL = `
+  DELETE FROM policy_documents
+  WHERE org_id = $1 AND document_id = $2
+  RETURNING document_id`;
+
+export const INSERT_DOCUMENT_SQL = `
+  INSERT INTO policy_documents (org_id, document_id, title)
+  VALUES ($1, $2, $3)`;
+
+// All passages in one statement: three parallel arrays, unnested into rows. Each embedding is
+// pgvector's text form, cast to vector(1024), which refuses any other size.
+export const INSERT_PASSAGES_SQL = `
+  INSERT INTO policy_passages (org_id, document_id, line, content, embedding, embedding_model)
+  SELECT $1, $2, t.line, t.content, t.embedding::vector, $3
+  FROM unnest($4::int[], $5::text[], $6::text[]) AS t(line, content, embedding)`;

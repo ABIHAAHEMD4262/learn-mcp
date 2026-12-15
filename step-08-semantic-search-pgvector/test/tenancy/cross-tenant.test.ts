@@ -38,6 +38,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   // only its own rules and products.
   search_sales_policy: [{ question: "How much discount can a new customer get?" }],
   find_products: [{ need: "spray for wiping tables" }],
+  // Writes (admin only): its cross-company cases are in test/add-policy-document.test.ts.
+  add_policy_document: [],
 };
 
 // The tables that hold company rows (the same list in both databases).

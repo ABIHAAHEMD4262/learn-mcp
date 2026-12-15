@@ -65,6 +65,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   // request. Company B's own search fixtures are in test/search.test.ts.
   search_sales_policy: [{ question: "How much discount can a new customer get?" }, { question: "What is the weather on Mars today?" }],
   find_products: [{ need: "spray for wiping tables" }, { need: "something to clean kitchen counters", limit: 10 }],
+  // Writes (admin only): its cross-company cases are in test/add-policy-document.test.ts.
+  add_policy_document: [],
 };
 
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.
