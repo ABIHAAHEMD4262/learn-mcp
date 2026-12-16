@@ -13,6 +13,7 @@ import { registerMemberTools } from "./tools/members";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
+import { registerWidgetResources } from "./widgets";
 
 // The factory: called once per request, so each request gets its own server and nothing from
 // one request can leak into another. The sales data lives in Neon Postgres, not here.
@@ -47,5 +48,8 @@ export function createServer(context: McpRequestContext): McpServer {
   registerFindProducts(server, tenant);
   // Admins add or replace policy documents.
   registerAddPolicyDocument(server, tenant);
+  // Step 09: the MCP Apps widgets (ui:// resources). The same HTML for every company: data only
+  // ever arrives in a tool result.
+  registerWidgetResources(server);
   return server;
 }

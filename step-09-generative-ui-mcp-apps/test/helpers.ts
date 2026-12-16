@@ -79,6 +79,8 @@ export async function rpc(token: string, method: string, params: Record<string, 
   };
   // The 2026-07-28 transport repeats the tool name in a header, for routing.
   if (method === "tools/call") headers["Mcp-Name"] = String(params.name);
+  // ... and the resource's URI for resources/read (step 09: reading a widget).
+  if (method === "resources/read") headers["Mcp-Name"] = String(params.uri);
   const response = await exports.default.fetch(
     new Request(MCP_URL, {
       method: "POST",
