@@ -75,7 +75,7 @@ export default defineConfig({
 			// `cf dev` and the tests use a local KV; the deployed Worker uses this id.
 			CONFIG: bindings.kv({
 				// From `npx cf kv namespaces create --title learn-mcp-step-09-config`. KV ids are not secret.
-				id: "REPLACE-with-learn-mcp-step-09-config-id",
+				id: "87d9053cabf14d9a8762aec41fb50acf",
 			}),
 			// Workers AI, for embeddings (src/search/embed.ts): bge-m3 turns a question or a policy rule
 			// into 1,024 numbers. There is no local simulation of Workers AI, so `cf dev` calls the real
@@ -94,7 +94,7 @@ export default defineConfig({
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-09-auth",
 				// From `npx cf d1 create --name learn-mcp-step-09-auth`. D1 ids are not secret.
-				id: "REPLACE-with-learn-mcp-step-09-auth-id",
+				id: "117fb04e-e12b-41e9-9bb1-0d01c3db0b05",
 			}),
 		},
 	},
