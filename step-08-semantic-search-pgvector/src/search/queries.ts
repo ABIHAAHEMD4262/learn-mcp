@@ -7,8 +7,9 @@
 // two models' vectors mean nothing (src/search/embed.ts).
 //
 // <=> is pgvector's cosine distance: 0 means the same direction, 2 the opposite. Similarity is
-// 1 - distance, so 1 is a perfect match. ORDER BY the distance itself (not the similarity) lets
-// an index on the column be used later (prompt 8).
+// 1 - distance, so 1 is a perfect match. ORDER BY the distance itself (not the similarity) is
+// what lets the HNSW indexes from db/migrations/0011 be used, once a table is big enough for
+// Postgres to prefer them (npm run db:explain shows the plan).
 
 export const POLICY_SEARCH_SQL = `
   SELECT p.document_id,

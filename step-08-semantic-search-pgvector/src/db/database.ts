@@ -71,7 +71,16 @@ export async function forTenant<T>(
   return withClient(await connectionStringFor(ctx), async (client) => {
     await client.query(mode === "write" ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
     try {
-      await client.query("SELECT set_config('app.tenant_id', $1, true)", [ctx.orgId]);
+      // One round trip, two settings for this transaction only:
+      // - app.tenant_id, the caller's company, for row-level security;
+      // - hnsw.iterative_scan, for search by meaning (db/migrations/0011): an HNSW index returns
+      //   its nearest rows from EVERY company, and the company filter runs after it. Without this,
+      //   a company could get fewer passages than it has; with it, the index keeps searching, in
+      //   distance order, until the company has enough. Queries that use no vector index ignore it.
+      await client.query(
+        "SELECT set_config('app.tenant_id', $1, true), set_config('hnsw.iterative_scan', 'strict_order', true)",
+        [ctx.orgId],
+      );
       const query: Query = async <Row>(text: string, params: unknown[]) => (await client.query(text, params)).rows as Row[];
       const result = await work(query);
       await client.query("COMMIT");
