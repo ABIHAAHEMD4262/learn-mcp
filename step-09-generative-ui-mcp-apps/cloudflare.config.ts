@@ -58,7 +58,7 @@ export default defineConfig({
 			// DATABASE_URL secret is gone: the deployed Worker holds no connection string at all.
 			HYPERDRIVE: bindings.hyperdrive({
 				// learn-mcp-step-09-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
-				id: "REPLACE-with-learn-mcp-step-09-db-id",
+				id: "ca8f9da4169d4c3592d4ccc712e4fe86",
 				dev: { connectionString: localConnectionString("HYPERDRIVE") },
 			}),
 			// The enterprise tier's own database (stockroom_enterprise, see tenant-databases.ts and
@@ -67,7 +67,7 @@ export default defineConfig({
 			// Query caching is off here too.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
 				// learn-mcp-step-09-enterprise-db, from `npx cf hyperdrive create`.
-				id: "REPLACE-with-learn-mcp-step-09-enterprise-db-id",
+				id: "5e8feb55fc7d4a80882cf9f65132d71e",
 				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
 			}),
 			// Per-company settings cache (src/company/settings.ts), always under company-scoped keys such as

@@ -12,7 +12,7 @@ import { chooseTarget } from "./target.ts";
 //   npm run db:connector-password                      step-09-dev: also writes the new password
 //                                                      into CONNECTOR_DATABASE_URL in .dev.vars
 //   npm run db:connector-password -- --target=step-09  step-09: also puts the new password into every
-//                                                      step 08 Hyperdrive config (creating any missing)
+//                                                      step 09 Hyperdrive config (creating any missing)
 //
 // It connects as the owner (MIGRATION_DATABASE_URL or STEP09_MIGRATION_DATABASE_URL), which may
 // set mcp_connector's password because the owner created that role.
