@@ -1,9 +1,11 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
 import { QUESTIONS, ROW_CAP, type Row } from "../sales/questions";
+import { WIDGETS } from "../widgets";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 
 const DEFAULT_TOP = 10;
@@ -52,16 +54,21 @@ const SummaryOutput = z.object({
 type Totals = { orders: number; revenue: number; average_order_value: number };
 
 export function registerGetSalesSummary(server: McpServer, tenant: TenantContext): void {
-  server.registerTool(
+  // Step 09: registerAppTool links the result to the SalesChart widget (_meta.ui.resourceUri).
+  // A host without MCP Apps ignores it and shows the text summary, exactly as before.
+  registerAppTool(
+    server,
     "get_sales_summary",
     {
       title: "Summarize sales",
       description:
         "Totals for the signed-in user's company's sales, optionally for a date range: the number of orders, revenue and average order value, broken down by month, by product or by customer. " +
-        "Use this for questions like 'how did we do each month', 'what sells best' or 'who are our biggest customers'. To see individual orders, use list_orders.",
+        "Use this for questions like 'how did we do each month', 'what sells best' or 'who are our biggest customers', or when the user asks for a chart or a trend. To see individual orders, use list_orders. " +
+        "Where the chat supports it, the result is shown to the user as a bar chart they can switch between month, product and customer, so describe the main points rather than repeating every number.",
       inputSchema: SummaryInput,
       outputSchema: SummaryOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.salesChart.uri } },
     },
     async ({ groupBy, from, to, top }) => {
       const backwards = checkPeriod(from, to);

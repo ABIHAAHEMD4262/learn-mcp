@@ -67,6 +67,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   find_products: [{ need: "spray for wiping tables" }, { need: "something to clean kitchen counters", limit: 10 }],
   // Writes (admin only): its cross-company cases are in test/add-policy-document.test.ts.
   add_policy_document: [],
+  // Step 09: the order form's lists (read-only), with and without names to fill in.
+  open_order_form: [{}, { customer: "a", items: [{ product: "a", quantity: 1 }] }],
 };
 
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.

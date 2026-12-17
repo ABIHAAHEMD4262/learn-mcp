@@ -132,3 +132,38 @@ describe("create_order", () => {
     expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
   });
 });
+
+// Step 09, prompt 5: open_order_form feeds the OrderForm widget, whose button then calls
+// create_order through the host, exactly the way these tests call it.
+describe("open_order_form", () => {
+  const open = (args: Record<string, unknown>) => call(token, "open_order_form", args);
+
+  it("offers only this company's customers and products, and writes nothing", async () => {
+    const before = await counts();
+    const form = created(await open({}));
+    expect(form.customers).toEqual([{ name: CUSTOMER, email: EMAIL, city: "Karachi" }]);
+    expect(form.products).toEqual([
+      { name: RICE, category: "Pantry", listPrice: 12.25 },
+      { name: TEA, category: "Pantry", listPrice: 4.5 },
+    ]);
+    expect(form.truncated).toBe(false);
+    expect(form.prefill).toEqual({ customerEmail: null, items: [], notFound: [] });
+    expect(await counts()).toEqual(before);
+  });
+
+  it("fills in exact matches (any case) and reports names it couldn't match", async () => {
+    const form = created(
+      await open({ customer: CUSTOMER.toLowerCase(), items: [{ product: TEA.toUpperCase(), quantity: 4 }, { product: "Caviar", quantity: 1 }] }),
+    );
+    expect(form.prefill).toEqual({ customerEmail: EMAIL, items: [{ product: TEA, quantity: 4 }], notFound: ["Caviar"] });
+  });
+
+  it("is read-only, and what the widget sends to create_order (the customer's email) works", async () => {
+    const tools = (await rpc(token, "tools/list")).result?.tools ?? [];
+    expect(tools.find((t) => t.name === "open_order_form")?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    const form = created(await open({ customer: CUSTOMER, items: [{ product: RICE, quantity: 1 }] }));
+    const prefill = form.prefill as { customerEmail: string; items: { product: string; quantity: number }[] };
+    const order = created(await create({ customer: prefill.customerEmail, items: prefill.items }));
+    expect(order).toMatchObject({ customer: CUSTOMER, total: 12.25 });
+  });
+});

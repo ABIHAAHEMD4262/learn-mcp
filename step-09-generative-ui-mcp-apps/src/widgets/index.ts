@@ -2,7 +2,9 @@ import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/e
 import type { McpServer } from "@modelcontextprotocol/server";
 // Built by `npm run build:widgets` (scripts/build-widgets.ts), which dev, build, test and deploy run
 // first. If this import fails, run that script.
+import orderFormHtml from "../../widgets/dist/order-form/index.html?raw";
 import ordersTableHtml from "../../widgets/dist/orders-table/index.html?raw";
+import salesChartHtml from "../../widgets/dist/sales-chart/index.html?raw";
 
 // Step 09: the MCP Apps widgets, served as ui:// resources.
 //
@@ -23,6 +25,18 @@ export const WIDGETS = {
     name: "Orders table",
     description: "An interactive table of the company's orders, newest first.",
     html: ordersTableHtml,
+  },
+  salesChart: {
+    uri: "ui://stockroom/sales-chart-v1.html",
+    name: "Sales chart",
+    description: "A bar chart of the company's revenue by month, product or customer.",
+    html: salesChartHtml,
+  },
+  orderForm: {
+    uri: "ui://stockroom/order-form-v1.html",
+    name: "Order form",
+    description: "A form to create a new order, choosing from the company's customers and products.",
+    html: orderFormHtml,
   },
 } as const;
 

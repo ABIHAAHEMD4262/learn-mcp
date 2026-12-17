@@ -40,6 +40,10 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   find_products: [{ need: "spray for wiping tables" }],
   // Writes (admin only): its cross-company cases are in test/add-policy-document.test.ts.
   add_policy_document: [],
+  // Step 09: the order form's lists of customers and products (read-only). The names here are
+  // made up: a name the form can't match is echoed back in notFound, so a real demo name would
+  // show up in the reply without anything having leaked.
+  open_order_form: [{}, { customer: "zz nobody", items: [{ product: "zz", quantity: 1 }] }],
 };
 
 // The tables that hold company rows (the same list in both databases).

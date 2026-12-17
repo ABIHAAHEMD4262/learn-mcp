@@ -10,6 +10,7 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
+import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
@@ -51,5 +52,7 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 09: the MCP Apps widgets (ui:// resources). The same HTML for every company: data only
   // ever arrives in a tool result.
   registerWidgetResources(server);
+  // The OrderForm widget's tool: read-only. The widget's own button calls create_order.
+  registerOpenOrderForm(server, tenant);
   return server;
 }
