@@ -46,7 +46,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, tenant: Tenant
     {
       title: "Answer a sales question",
       description:
-        `Answer one of ten fixed questions about the signed-in user's company's sales, optionally for a date range. Use this whenever the user asks about revenue, products, customers, orders or prices. Each question runs a reviewed SQL query, so pick the question that matches and present its rows; don't guess numbers. Questions: ${QUESTION_LIST}.`,
+        `Answer one of ten fixed questions about the signed-in user's company's sales, optionally for a date range. Use this for the specific questions below, such as slow movers, inactive customers, price changes, revenue by category or city, or the largest orders. For revenue by month, top products or best customers, prefer get_sales_summary, which shows the user a chart. Each question runs a reviewed SQL query, so pick the question that matches and present its rows; don't guess numbers. Questions: ${QUESTION_LIST}.`,
       inputSchema: AnswerInput,
       outputSchema: AnswerOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

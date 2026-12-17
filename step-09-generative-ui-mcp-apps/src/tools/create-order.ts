@@ -71,7 +71,8 @@ export function registerCreateOrder(server: McpServer, tenant: TenantContext): v
       description:
         "Record a new sales order for an existing customer of the signed-in user's company, with one or more product lines. " +
         "Each line's price is the product's current list price. The order and all its lines are saved together, or not at all. " +
-        "Only call this when the user has clearly asked to create the order and confirmed the customer, products and quantities; each call creates a new order.",
+        "Only call this when the user has clearly asked to create the order and confirmed the customer, products and quantities; each call creates a new order. " +
+        "If any of those is missing or unsure, use open_order_form instead, so the user picks them in a form.",
       inputSchema: CreateOrderInput,
       outputSchema: CreateOrderOutput,
       // Not read-only: it adds rows. Not destructive: it never changes or removes existing ones.

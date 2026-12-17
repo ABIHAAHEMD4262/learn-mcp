@@ -56,3 +56,22 @@ describe("widget resources", () => {
     expect(html?.text).not.toMatch(/<link[^>]+stylesheet/i);
   });
 });
+
+// Step 09, prompt 6: the model picks the table, chart or form from the tool descriptions alone,
+// so each widget tool's description must point to the other two for what it isn't for.
+describe("tool descriptions steer the model to the right widget", () => {
+  type Described = { result?: { tools?: { name: string; description?: string }[] } };
+
+  it.each(WIDGETS)("$tool names the other widget tools", async ({ tool }) => {
+    const token = await tokenFor(await createUser("Widgets descriptions"));
+    const tools = ((await rpc(token, "tools/list")) as Described).result?.tools ?? [];
+    const description = tools.find((t) => t.name === tool)?.description ?? "";
+    for (const other of WIDGETS.filter((w) => w.tool !== tool)) expect(description).toContain(other.tool);
+  });
+
+  it("create_order sends unsure requests to the order form", async () => {
+    const token = await tokenFor(await createUser("Widgets create description"));
+    const tools = ((await rpc(token, "tools/list")) as Described).result?.tools ?? [];
+    expect(tools.find((t) => t.name === "create_order")?.description).toContain("open_order_form");
+  });
+});

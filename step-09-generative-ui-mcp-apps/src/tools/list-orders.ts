@@ -71,10 +71,11 @@ export function registerListOrders(server: McpServer, tenant: TenantContext): vo
     {
       title: "List orders",
       description:
-        "List the signed-in user's company's orders, newest first, one page at a time, optionally filtered by date range, customer name and product name. " +
-        "Each page also says how many orders match in total and their total value, so you rarely need every page: for totals by month, product or customer use get_sales_summary instead. " +
+        "List the signed-in user's company's individual orders, newest first, one page at a time, optionally filtered by date range, customer name and product name. " +
+        "Choose this when the user wants to see, find or check specific orders: 'show me last week's orders', 'which orders did Lakeside place', 'find orders with mops'. " +
+        "Each page also says how many orders match in total and their total value. Not for totals, trends or rankings by month, product or customer (use get_sales_summary, which shows a chart), and not for entering a new order (use open_order_form). " +
         "To see more, call again with nextCursor and the same filters. " +
-        "Where the chat supports it, the result is shown to the user as an interactive orders table, so you don't need to repeat every order in your reply.",
+        "Where the chat supports it, the user sees the result as an interactive orders table with a Load more button, so don't repeat every order in your reply: summarise what stands out.",
       inputSchema: ListOrdersInput,
       outputSchema: ListOrdersOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

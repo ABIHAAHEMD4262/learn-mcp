@@ -63,8 +63,10 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
       title: "Summarize sales",
       description:
         "Totals for the signed-in user's company's sales, optionally for a date range: the number of orders, revenue and average order value, broken down by month, by product or by customer. " +
-        "Use this for questions like 'how did we do each month', 'what sells best' or 'who are our biggest customers', or when the user asks for a chart or a trend. To see individual orders, use list_orders. " +
-        "Where the chat supports it, the result is shown to the user as a bar chart they can switch between month, product and customer, so describe the main points rather than repeating every number.",
+        "Choose this when the user asks how sales are going, wants a trend, a comparison or a ranking, or asks for a chart or graph: 'how did we do each month this year', 'chart our sales', 'what sells best', 'who are our biggest customers'. " +
+        "Use groupBy month for trends over time, product for what sells, customer for who buys. " +
+        "Not for seeing individual orders (use list_orders, which shows a table) or entering a new order (use open_order_form). " +
+        "Where the chat supports it, the user sees the result as a bar chart they can switch between month, product and customer, so describe the main points rather than repeating every number.",
       inputSchema: SummaryInput,
       outputSchema: SummaryOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

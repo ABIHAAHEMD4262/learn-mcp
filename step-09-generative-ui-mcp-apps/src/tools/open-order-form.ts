@@ -65,9 +65,10 @@ export function registerOpenOrderForm(server: McpServer, tenant: TenantContext):
       title: "Open the order form",
       description:
         "Show the user an order form to fill in and submit themselves, with their company's customers and products to choose from. " +
-        "Use this when the user wants to create or enter a new order but hasn't given every detail, or asks for a form. " +
-        "You may fill in a customer and lines you already know; the user checks them and presses Create order, which records the order. " +
-        "This tool never creates an order itself. If the user has already given the exact customer, products and quantities and confirmed them, use create_order instead.",
+        "Choose this when the user wants to create, enter, place or record a new order and hasn't given every detail, or asks for a form: 'I need to enter an order', 'new order for Lakeside', 'let me put in an order'. " +
+        "Fill in any customer and lines the user already named; they check them and press Create order, which records the order. " +
+        "This tool never creates an order itself. Not for looking at existing orders (use list_orders) or sales totals (use get_sales_summary). " +
+        "If the user has already given the exact customer, products and quantities and confirmed them, or the chat can't show forms, use create_order instead.",
       inputSchema: OpenOrderFormInput,
       outputSchema: OpenOrderFormOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
