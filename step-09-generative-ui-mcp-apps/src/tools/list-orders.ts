@@ -1,9 +1,11 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { LIST_ORDERS_SQL, type OrderRow, decodeCursor, encodeCursor, likeText } from "../sales/orders";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
+import { WIDGETS } from "../widgets";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -60,17 +62,23 @@ const ListOrdersOutput = z.object({
 });
 
 export function registerListOrders(server: McpServer, tenant: TenantContext): void {
-  server.registerTool(
+  // Step 09: registerAppTool (the standard MCP Apps helper) is server.registerTool plus
+  // _meta.ui.resourceUri, which tells Claude or ChatGPT to show the OrdersTable widget with the result.
+  // A host without MCP Apps ignores it and shows the text summary, exactly as before.
+  registerAppTool(
+    server,
     "list_orders",
     {
       title: "List orders",
       description:
         "List the signed-in user's company's orders, newest first, one page at a time, optionally filtered by date range, customer name and product name. " +
         "Each page also says how many orders match in total and their total value, so you rarely need every page: for totals by month, product or customer use get_sales_summary instead. " +
-        "To see more, call again with nextCursor and the same filters.",
+        "To see more, call again with nextCursor and the same filters. " +
+        "Where the chat supports it, the result is shown to the user as an interactive orders table, so you don't need to repeat every order in your reply.",
       inputSchema: ListOrdersInput,
       outputSchema: ListOrdersOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.ordersTable.uri } },
     },
     async ({ from, to, customer, product, pageSize, cursor }) => {
       const backwards = checkPeriod(from, to);

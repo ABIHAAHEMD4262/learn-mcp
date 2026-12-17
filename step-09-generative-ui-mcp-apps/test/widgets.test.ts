@@ -10,6 +10,17 @@ const ORDERS_TABLE = "ui://stockroom/orders-table-v1.html";
 type ResourceList = { result?: { resources?: { uri: string; mimeType?: string }[] } };
 type ResourceRead = { result?: { contents?: { uri: string; mimeType?: string; text?: string }[] } };
 
+type ToolList = { result?: { tools?: { name: string; _meta?: { ui?: { resourceUri?: string } } }[] } };
+
+describe("tools linked to widgets", () => {
+  it("list_orders points the host at the OrdersTable widget", async () => {
+    const token = await tokenFor(await createUser("Widgets tools"));
+    const reply = (await rpc(token, "tools/list")) as ToolList;
+    const tool = reply.result?.tools?.find((t) => t.name === "list_orders");
+    expect(tool?._meta?.ui?.resourceUri).toBe(ORDERS_TABLE);
+  });
+});
+
 describe("widget resources", () => {
   it("lists the orders table as an MCP Apps resource", async () => {
     const token = await tokenFor(await createUser("Widgets list"));
