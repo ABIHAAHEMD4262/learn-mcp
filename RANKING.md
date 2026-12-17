@@ -8,42 +8,42 @@
 
 The AI Examination Board reviewed each submitted fork step by step. Each bootcamp is graded out of 1000, and the **Total** adds up a learner’s bootcamp grades and certification exam scores, so learners who build further along the path rank higher. See [How the ranking works](#how-the-ranking-works) for the rules.
 
-| Rank | Name | Total | [MCP Apps (Part I)](https://github.com/panaversity/learn-mcp) | [AI Workers (Part II)](https://github.com/panaversity/learn-self-improving-workers) | [Founders Academy](https://github.com/panaversity/learn-ai-native-startup) | [Ambient AI Workers](https://github.com/panaversity/learn-ambient-ai-workers) | [Composable AI Workers](https://github.com/panaversity/learn-composable-ai-workers) | [CCDV-F exam](https://anthropic-partners.skilljar.com/claude-certified-developer-foundations-certification)† | Last graded |
+| Rank | Name | Total | [CCDV-F exam](https://anthropic-partners.skilljar.com/claude-certified-developer-foundations-certification)† | [MCP Apps (Part I)](https://github.com/panaversity/learn-mcp) | [AI Workers (Part II)](https://github.com/panaversity/learn-self-improving-workers) | [Founders Academy](https://github.com/panaversity/learn-ai-native-startup) | [Ambient AI Workers](https://github.com/panaversity/learn-ambient-ai-workers) | [Composable AI Workers](https://github.com/panaversity/learn-composable-ai-workers) | Last graded |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 🥇 1 | [Muhammad Junaid](https://github.com/mjunaidca) | **1706** | 930 | – | – | – | – | 776 | December 17, 2026 |
-| 🥈 2 | [Quratulain Bilal](https://github.com/Quratulain-bilal) | **1630** | 800\* | – | 830 | – | – | – | December 14, 2026 |
-| 🥉 3 | [Rida Naz](https://github.com/RidaNaz) | **965** | 965 | – | – | – | – | – | December 16, 2026 |
-| 4 | [Syeda Hoorain Ali](https://github.com/syeda-hoorain-ali) | **960** | 960 | – | – | – | – | – | December 14, 2026 |
-| 5 | [Wania Kazmi](https://github.com/Wania-Kazmi) | **955** | 955 | – | – | – | – | – | December 5, 2026 |
-| 5 | [Syeda Alishba Fatima](https://github.com/AlishbaFatima12) | **955** | 955 | – | – | – | – | – | December 14, 2026 |
-| 7 | [Azeem](https://github.com/Azeem-2) | **950** | 950 | – | – | – | – | – | December 8, 2026 |
-| 7 | [Humema Israr](https://github.com/humemaisrar-github-account) | **950** | 950 | – | – | – | – | – | December 14, 2026 |
-| 7 | [Muhammad Hamza Hanif](https://github.com/hamza0055) | **950** | 950 | – | – | – | – | – | December 14, 2026 |
-| 10 | [Asadullah Shafique](https://github.com/asadullah48) | **940** | 940 | – | – | – | – | – | December 9, 2026 |
-| 11 | [Noor ul ain](https://github.com/Noor-ul-ain001) | **930** | 930 | – | – | – | – | – | December 14, 2026 |
-| 12 | [Muhammad Ali](https://github.com/Ali-Gadit) | **925** | 925 | – | – | – | – | – | December 8, 2026 |
-| 12 | [Muhammad Talha](https://github.com/Muhammad-Talha33) | **925** | 925 | – | – | – | – | – | December 16, 2026 |
-| 14 | [Abdul Qadir Memon](https://github.com/abdul-qadirdeveloper) | **915** | 915 | – | – | – | – | – | December 14, 2026 |
-| 15 | [Zeeshan Aziz](https://github.com/zeeshan080) | **910** | 910 | – | – | – | – | – | December 3, 2026 |
-| 15 | [Mahad Khan](https://github.com/Mahad-Khan907) | **910** | 910 | – | – | – | – | – | December 8, 2026 |
-| 15 | [Muhammad Bin Zohaib](https://github.com/ProMBZ) | **910** | 910 | – | – | – | – | – | December 11, 2026 |
-| 18 | [Maryam Faizan](https://github.com/maryamfaizan53) | **885** | 885 | – | – | – | – | – | December 4, 2026 |
-| 18 | [Abu Bakar](https://github.com/abubakarzohaib141) | **885** | 885 | – | – | – | – | – | December 9, 2026 |
-| 18 | [Muhammad Huzaifa](https://github.com/MuhammadHuzaifa-qazi) | **885** | 885 | – | – | – | – | – | December 14, 2026 |
-| 21 | [Muhammad Soban Saud](https://github.com/Sobansaud) | **870** | 870 | – | – | – | – | – | December 8, 2026 |
-| 21 | [Alisha Zehra](https://github.com/alishazehra) | **870** | 870 | – | – | – | – | – | December 9, 2026 |
-| 21 | [Laiba Imran](https://github.com/laibaaimran22) | **870** | 870 | – | – | – | – | – | December 14, 2026 |
-| 24 | [Faizan Haroon](https://github.com/Pakheria) | **860** | 860 | – | – | – | – | – | December 16, 2026 |
-| 24 | [Rabeet Ahmer](https://github.com/Rabeet-Ahmer) | **860** | 860 | – | – | – | – | – | December 16, 2026 |
-| 26 | [Muhammad Maaz](https://github.com/mmaaz-497) | **855** | 855 | – | – | – | – | – | December 14, 2026 |
-| 27 | [Aimal Khan](https://github.com/aimal-khann) | **850** | 850 | – | – | – | – | – | December 8, 2026 |
-| 28 | [Syed Muhammad Anas](https://github.com/SaiyedMuhammadAnasMaududi) | **845** | 845 | – | – | – | – | – | December 8, 2026 |
-| 29 | [Taha Shabbir](https://github.com/taha12-ok) | **825** | 825 | – | – | – | – | – | December 8, 2026 |
-| 29 | [Ahsen Adil](https://github.com/ahsen-adil) | **825** | 825 | – | – | – | – | – | December 16, 2026 |
-| 31 | [Talha Ali](https://github.com/talhaali-dev) | **820** | 820 | – | – | – | – | – | December 8, 2026 |
-| 31 | [Nimra Naz](https://github.com/nimranaz148) | **820** | 820 | – | – | – | – | – | December 9, 2026 |
-| 31 | [Mohummad Anees](https://github.com/maneeshanif) | **820** | 820 | – | – | – | – | – | December 16, 2026 |
-| 34 | [Faqeha Noor](https://github.com/faqehanoor) | **800** | 800 | – | – | – | – | – | December 16, 2026 |
+| 🥇 1 | [Muhammad Junaid](https://github.com/mjunaidca) | **1706** | 776 | 930 | – | – | – | – | December 17, 2026 |
+| 🥈 2 | [Quratulain Bilal](https://github.com/Quratulain-bilal) | **1630** | – | 800\* | – | 830 | – | – | December 14, 2026 |
+| 🥉 3 | [Rida Naz](https://github.com/RidaNaz) | **965** | – | 965 | – | – | – | – | December 16, 2026 |
+| 4 | [Syeda Hoorain Ali](https://github.com/syeda-hoorain-ali) | **960** | – | 960 | – | – | – | – | December 14, 2026 |
+| 5 | [Wania Kazmi](https://github.com/Wania-Kazmi) | **955** | – | 955 | – | – | – | – | December 5, 2026 |
+| 5 | [Syeda Alishba Fatima](https://github.com/AlishbaFatima12) | **955** | – | 955 | – | – | – | – | December 14, 2026 |
+| 7 | [Azeem](https://github.com/Azeem-2) | **950** | – | 950 | – | – | – | – | December 8, 2026 |
+| 7 | [Humema Israr](https://github.com/humemaisrar-github-account) | **950** | – | 950 | – | – | – | – | December 14, 2026 |
+| 7 | [Muhammad Hamza Hanif](https://github.com/hamza0055) | **950** | – | 950 | – | – | – | – | December 14, 2026 |
+| 10 | [Asadullah Shafique](https://github.com/asadullah48) | **940** | – | 940 | – | – | – | – | December 9, 2026 |
+| 11 | [Noor ul ain](https://github.com/Noor-ul-ain001) | **930** | – | 930 | – | – | – | – | December 14, 2026 |
+| 12 | [Muhammad Ali](https://github.com/Ali-Gadit) | **925** | – | 925 | – | – | – | – | December 8, 2026 |
+| 12 | [Muhammad Talha](https://github.com/Muhammad-Talha33) | **925** | – | 925 | – | – | – | – | December 16, 2026 |
+| 14 | [Abdul Qadir Memon](https://github.com/abdul-qadirdeveloper) | **915** | – | 915 | – | – | – | – | December 14, 2026 |
+| 15 | [Zeeshan Aziz](https://github.com/zeeshan080) | **910** | – | 910 | – | – | – | – | December 3, 2026 |
+| 15 | [Mahad Khan](https://github.com/Mahad-Khan907) | **910** | – | 910 | – | – | – | – | December 8, 2026 |
+| 15 | [Muhammad Bin Zohaib](https://github.com/ProMBZ) | **910** | – | 910 | – | – | – | – | December 11, 2026 |
+| 18 | [Maryam Faizan](https://github.com/maryamfaizan53) | **885** | – | 885 | – | – | – | – | December 4, 2026 |
+| 18 | [Abu Bakar](https://github.com/abubakarzohaib141) | **885** | – | 885 | – | – | – | – | December 9, 2026 |
+| 18 | [Muhammad Huzaifa](https://github.com/MuhammadHuzaifa-qazi) | **885** | – | 885 | – | – | – | – | December 14, 2026 |
+| 21 | [Muhammad Soban Saud](https://github.com/Sobansaud) | **870** | – | 870 | – | – | – | – | December 8, 2026 |
+| 21 | [Alisha Zehra](https://github.com/alishazehra) | **870** | – | 870 | – | – | – | – | December 9, 2026 |
+| 21 | [Laiba Imran](https://github.com/laibaaimran22) | **870** | – | 870 | – | – | – | – | December 14, 2026 |
+| 24 | [Faizan Haroon](https://github.com/Pakheria) | **860** | – | 860 | – | – | – | – | December 16, 2026 |
+| 24 | [Rabeet Ahmer](https://github.com/Rabeet-Ahmer) | **860** | – | 860 | – | – | – | – | December 16, 2026 |
+| 26 | [Muhammad Maaz](https://github.com/mmaaz-497) | **855** | – | 855 | – | – | – | – | December 14, 2026 |
+| 27 | [Aimal Khan](https://github.com/aimal-khann) | **850** | – | 850 | – | – | – | – | December 8, 2026 |
+| 28 | [Syed Muhammad Anas](https://github.com/SaiyedMuhammadAnasMaududi) | **845** | – | 845 | – | – | – | – | December 8, 2026 |
+| 29 | [Taha Shabbir](https://github.com/taha12-ok) | **825** | – | 825 | – | – | – | – | December 8, 2026 |
+| 29 | [Ahsen Adil](https://github.com/ahsen-adil) | **825** | – | 825 | – | – | – | – | December 16, 2026 |
+| 31 | [Talha Ali](https://github.com/talhaali-dev) | **820** | – | 820 | – | – | – | – | December 8, 2026 |
+| 31 | [Nimra Naz](https://github.com/nimranaz148) | **820** | – | 820 | – | – | – | – | December 9, 2026 |
+| 31 | [Mohummad Anees](https://github.com/maneeshanif) | **820** | – | 820 | – | – | – | – | December 16, 2026 |
+| 34 | [Faqeha Noor](https://github.com/faqehanoor) | **800** | – | 800 | – | – | – | – | December 16, 2026 |
 
 † **CCDV-F** is Anthropic’s Claude Certified Developer – Foundations exam, scored out of 1000 with 720 to pass. Exam scores count toward the Total like a bootcamp grade. Muhammad Junaid passed on December 17, 2026 with 776.
 
