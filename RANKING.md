@@ -2,7 +2,7 @@
 
 <img src="assets/ranking-hero-2026-12-08-dark.png" alt="AI Examination Board. Official All Pakistan AI Talent Ranking: All Pakistan FDE and AI-Native Startup Founders Ranking. Pakistan’s proven AI builders for a global economy. Get deployed as an FDE, launch your AI-native startup, get hired. MCP Apps, Self Improving AI Workers, AI-Native Founders Academy, Universal AI Apps and AI-Native Unicorns, Certification Exams." width="100%">
 
-**Ranking snapshot: December 19, 2026, 9:45 AM (PKT).** Results from **The AI Examination Board**.
+**Ranking snapshot: December 19, 2026, 6:15 PM (PKT).** Results from **The AI Examination Board**.
 
 ## Current Ranking
 
@@ -10,8 +10,8 @@ The AI Examination Board reviewed each submitted fork step by step. Each bootcam
 
 | Rank | Name | Total | [CCDV-F exam](https://anthropic-partners.skilljar.com/claude-certified-developer-foundations-certification)† | [MCP Apps (Part I)](https://github.com/panaversity/learn-mcp) | [AI Workers (Part II)](https://github.com/panaversity/learn-self-improving-workers) | [Founders Academy](https://github.com/panaversity/learn-ai-native-startup) | [Ambient AI Workers](https://github.com/panaversity/learn-ambient-ai-workers) | [Composable AI Workers](https://github.com/panaversity/learn-composable-ai-workers) | [Physical AI Workers](https://github.com/panaversity/learn-physical-ai) | Last graded |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 🥇 1 | [Muhammad Junaid](https://github.com/mjunaidca) | **1706** | 776 | 930 | – | – | – | – | – | December 17, 2026 |
-| 🥈 2 | [Quratulain Bilal](https://github.com/Quratulain-bilal) | **1630** | – | 800\* | – | 830 | – | – | – | December 14, 2026 |
+| 🥇 1 | [Quratulain Bilal](https://github.com/Quratulain-bilal) | **2385** | – | 800\* | – | 830 | 755 | – | – | December 19, 2026 |
+| 🥈 2 | [Muhammad Junaid](https://github.com/mjunaidca) | **1706** | 776 | 930 | – | – | – | – | – | December 17, 2026 |
 | 🥉 3 | [Shabana Haider Ali](https://github.com/ShabanaHaider) | **980** | – | 980 | – | – | – | – | – | December 19, 2026 |
 | 🥉 3 | [Syeda Hafsa Fatima Ali Naqvi](https://github.com/hafsasyeda019-lgtm) | **980** | – | 980 | – | – | – | – | – | December 19, 2026 |
 | 5 | [Osama Minhas](https://github.com/osamaminhas0) | **970** | – | 970 | – | – | – | – | – | December 18, 2026 |
