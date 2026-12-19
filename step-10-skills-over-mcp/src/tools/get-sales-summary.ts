@@ -65,6 +65,7 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
         "Totals for the signed-in user's company's sales, optionally for a date range: the number of orders, revenue and average order value, broken down by month, by product or by customer. " +
         "Choose this when the user asks how sales are going, wants a trend, a comparison or a ranking, or asks for a chart or graph: 'how did we do each month this year', 'chart our sales', 'what sells best', 'who are our biggest customers'. " +
         "Use groupBy month for trends over time, product for what sells, customer for who buys. " +
+        "Amounts are in the company's currency, which get_company_settings gives. Use the totals it returns: don't add up, average or work out percentages from the rows yourself. " +
         "Not for seeing individual orders (use list_orders, which shows a table) or entering a new order (use open_order_form). " +
         "Where the chat supports it, the user sees the result as a bar chart they can switch between month, product and customer, so describe the main points rather than repeating every number.",
       inputSchema: SummaryInput,

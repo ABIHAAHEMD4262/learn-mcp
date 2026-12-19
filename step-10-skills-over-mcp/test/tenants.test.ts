@@ -59,6 +59,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   list_my_companies: [{}],
   get_company_settings: [{}],
   update_company_settings: [],
+  // Step 10: writes (admin only). Its cross-company cases are in test/tenancy/skills.test.ts.
+  update_company_playbook: [],
   invite_member: [],
   remove_member: [],
   // Step 08's search tools: a question that matches a rule, one that matches nothing, and a product
@@ -74,7 +76,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
 // The tables that hold company rows. Test 4 also finds any new one by its org_id column.
 const COMPANY_TABLES = [
   "public.categories", "public.customers", "public.products", "public.orders", "public.order_items",
-  "public.company_settings", "public.policy_documents", "public.policy_passages",
+  "public.company_settings", "public.company_playbook", "public.policy_documents", "public.policy_passages",
   "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
@@ -114,6 +116,8 @@ beforeAll(async () => {
     ],
     // Company B's settings (0009), so the matrix has a B row to try to reach.
     ["INSERT INTO company_settings (org_id, currency) VALUES ($1, 'EUR')", [ORG_B]],
+    // Company B's playbook (0012).
+    ["INSERT INTO company_playbook (org_id, monthly_sales_target) VALUES ($1, 4321)", [ORG_B]],
     // Company B's policy document and passage (0010).
     ...POLICY_ROWS(MARK_B),
   ]);
@@ -122,6 +126,9 @@ beforeAll(async () => {
   // The demo company's settings row, so the matrix finds one of A's own rows in every table. It is
   // ordinary demo data and stays (the defaults, written once).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
+
+  // ... and a playbook row, only if it has none (step 10). Marked, so only this one is removed again.
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_playbook (org_id, updated_by) VALUES ($1, 'matrix-test') ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
 
   // The two companies and their admins, in the test's own D1.
   await ensureCompany(DEMO_ORG, "Demo Company");
@@ -143,7 +150,7 @@ afterAll(async () => {
   await asTenant(
     env.MIGRATION_DATABASE_URL,
     ORG_B,
-    ["policy_passages", "policy_documents", "company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+    ["policy_passages", "policy_documents", "company_playbook", "company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
       `DELETE FROM ${table} WHERE org_id = $1`,
       [ORG_B],
     ]),
@@ -151,6 +158,7 @@ afterAll(async () => {
   // The demo company's test document (its passage goes with it: ON DELETE CASCADE).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [
     ["DELETE FROM policy_documents WHERE org_id = $1 AND document_id = $2", [DEMO_ORG, POLICY_DOC]],
+    ["DELETE FROM company_playbook WHERE org_id = $1 AND updated_by = 'matrix-test'", [DEMO_ORG]],
   ]);
 });
 

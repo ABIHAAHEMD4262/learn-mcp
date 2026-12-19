@@ -73,7 +73,7 @@ export function registerListOrders(server: McpServer, tenant: TenantContext): vo
       description:
         "List the signed-in user's company's individual orders, newest first, one page at a time, optionally filtered by date range, customer name and product name. " +
         "Choose this when the user wants to see, find or check specific orders: 'show me last week's orders', 'which orders did Lakeside place', 'find orders with mops'. " +
-        "Each page also says how many orders match in total and their total value. Not for totals, trends or rankings by month, product or customer (use get_sales_summary, which shows a chart), and not for entering a new order (use open_order_form). " +
+        "Each page also says how many orders match in total and their total value, so never add up the rows yourself. Amounts are in the company's currency, which get_company_settings gives. Not for totals, trends or rankings by month, product or customer (use get_sales_summary, which shows a chart), and not for entering a new order (use open_order_form). " +
         "To see more, call again with nextCursor and the same filters. " +
         "Where the chat supports it, the user sees the result as an interactive orders table with a Load more button, so don't repeat every order in your reply: summarise what stands out.",
       inputSchema: ListOrdersInput,

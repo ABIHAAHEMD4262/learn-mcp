@@ -1,6 +1,8 @@
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server";
 import { tenantFromAuthInfo } from "./tenant";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
+import { registerSkills } from "./skills";
+import { registerCompanyPlaybook } from "./tools/company-playbook";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
@@ -54,5 +56,9 @@ export function createServer(context: McpRequestContext): McpServer {
   registerWidgetResources(server);
   // The OrderForm widget's tool: read-only. The widget's own button calls create_order.
   registerOpenOrderForm(server, tenant);
+  // Step 10: the skills (the shared review, plus this company's own playbook), and the admin tool
+  // that edits the settings the playbook is built from.
+  registerCompanyPlaybook(server, tenant);
+  registerSkills(server, tenant);
   return server;
 }

@@ -58,6 +58,12 @@ async function seedRows(c: Company): Promise<void> {
       [c.orgId, c.mark],
     ],
     ["INSERT INTO company_settings (org_id, currency, sales_threshold) VALUES ($1, $2, $3)", [c.orgId, c.tier === "shared" ? "GBP" : "JPY", c.tier === "shared" ? 111 : 222]],
+    // Step 10: a playbook each, with the marker in its text.
+    [
+      `INSERT INTO company_playbook (org_id, monthly_sales_target, product_terms, sign_off_steps)
+       VALUES ($1, 5000, jsonb_build_array(jsonb_build_object('term', 'case', 'meaning', $2 || ' case')), jsonb_build_array($2 || ' sign-off'))`,
+      [c.orgId, c.mark],
+    ],
   ]);
 }
 
@@ -104,7 +110,7 @@ export async function tearDown(): Promise<void> {
     await asTenant(
       url,
       c.orgId,
-      ["company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+      ["company_playbook", "company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
         `DELETE FROM ${table} WHERE org_id = $1`,
         [c.orgId],
       ]),

@@ -61,6 +61,9 @@ export default defineConfig(async () => {
       // and a test that calls every tool with every argument makes dozens of them. 5 s (the default)
       // is too short for that; the deployed Worker, pooled by Hyperdrive, is much faster.
       testTimeout: 60_000,
+      // The same for set-up and clean-up (beforeAll, afterAll), which write test companies to Neon. The
+      // default is 10 s, and a Neon branch that has gone to sleep can need longer for its first query.
+      hookTimeout: 60_000,
       // pg is CommonJS (require("./client") inside), which the Workers test runtime can't load file
       // by file. Pre-bundling it into one ES module, as the real build does, fixes that. Node's own
       // modules (net, tls, events...) stay outside the bundle: the Workers runtime provides them.

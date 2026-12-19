@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const TABLE = `zz_privilege_check_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const PERMISSION_DENIED = "42501";
-const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "policy_documents", "policy_passages"];
+const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "company_playbook", "policy_documents", "policy_passages"];
 
 const owner = () => neon(env.MIGRATION_DATABASE_URL);
 const connector = () => neon(env.CONNECTOR_DATABASE_URL);
@@ -62,7 +62,7 @@ describe("mcp_connector", () => {
        FROM unnest($1::text[]) AS t ORDER BY t`,
       [BUSINESS_TABLES],
     );
-    const writable = new Set(["orders", "order_items", "company_settings", "policy_documents", "policy_passages"]);
+    const writable = new Set(["orders", "order_items", "company_settings", "company_playbook", "policy_documents", "policy_passages"]);
     // add_policy_document (0010) replaces a document by deleting its old version.
     const deletable = new Set(["policy_documents", "policy_passages"]);
     expect(rows).toEqual(
