@@ -1,0 +1,4 @@
+{
+  "test-lexicon-v1": { "foundInTop3": 0.7, "correctAbstentions": 1 },
+  "@cf/baai/bge-m3": { "foundInTop3": 1, "correctAbstentions": 1 }
+}
