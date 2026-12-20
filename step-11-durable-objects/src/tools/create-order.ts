@@ -1,9 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant";
+import { TenantRoutingError } from "../tenant/router";
 import { OrderProblem } from "../sales/create-order";
 import { describeOrder, saveOrder } from "../sales/save-order";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { refuseOverLimit } from "./write-limit";
 
 const MAX_LINES = 50;
 export const MAX_QUANTITY = 10_000;
@@ -73,12 +75,17 @@ export function registerCreateOrder(server: McpServer, tenant: TenantContext): v
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async ({ customer, orderDate, items }) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       try {
         const { order } = await saveOrder(tenant, { customer, orderDate, items });
         return toolResult(`Created ${describeOrder(order)}`, order);
       } catch (error) {
         if (error instanceof OrderProblem) return toolError(error.message);
-        return databaseUnavailable(error, "the order was not saved (nothing was written)");
+        if (error instanceof TenantRoutingError) return databaseUnavailable(error, "the order was not saved");
+        // The connection may have broken just after the order was saved, so don't claim it wasn't:
+        // the model would create it again. (A draft has an ID to check, so submit_draft can retry.)
+        return databaseUnavailable(error, "we can't tell whether the order was saved. Check list_orders first, and create the order again only if it isn't there");
       }
     },
   );

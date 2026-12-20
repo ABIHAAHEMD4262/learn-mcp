@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CompanyPlaybook, MonthlySalesTarget, ProductTerms, SignOffSteps, updatePlaybook } from "../company/playbook";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { refuseOverLimit } from "./write-limit";
 
 // update_company_playbook (admins only): the settings behind the company-playbook skill. It stores
 // them as plain data; src/skills/playbook.ts turns them into the skill each time it is read.
@@ -38,6 +39,8 @@ export function registerCompanyPlaybook(server: McpServer, tenant: TenantContext
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (changes) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       // The role was read from D1 on this very request (src/tenant/resolve.ts).
       if (tenant.role !== "admin") {
         return toolError(

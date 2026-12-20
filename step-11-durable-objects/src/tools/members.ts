@@ -3,6 +3,7 @@ import { z } from "zod";
 import { MembershipError, inviteMember, removeMember } from "../auth/membership";
 import type { TenantContext } from "../tenant";
 import { toolError, toolResult } from "./result";
+import { refuseOverLimit } from "./write-limit";
 
 // invite_member and remove_member: admin only, always in the caller's own company (from the
 // verified token). People are named by email, never by an internal user or company ID.
@@ -46,6 +47,8 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async ({ email, role }) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       if (tenant.role !== "admin") return toolError(ADMINS_ONLY("invite members"));
       try {
         const invitation = await inviteMember(tenant, email, role);
@@ -72,6 +75,8 @@ export function registerMemberTools(server: McpServer, tenant: TenantContext): v
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ email }) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       if (tenant.role !== "admin") return toolError(ADMINS_ONLY("remove members"));
       try {
         const removed = await removeMember(tenant, email);

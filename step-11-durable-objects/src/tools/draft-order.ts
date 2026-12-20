@@ -8,6 +8,7 @@ import type { TenantContext } from "../tenant";
 import { TenantRoutingError } from "../tenant/router";
 import { CreateOrderOutput, MAX_QUANTITY } from "./create-order";
 import { databaseUnavailable, stateUnavailable, toolError, toolResult } from "./result";
+import { refuseOverLimit } from "./write-limit";
 
 // Step 11: an order built over several messages. The draft lives in the signed-in user's own
 // Durable Object (src/state/); nothing reaches Neon until submit_draft saves it as a real order.
@@ -93,6 +94,8 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ customer, orderDate, items = [] }) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       if (customer === undefined && orderDate === undefined && items.length === 0) {
         return toolError("Nothing to add. Give a customer, a date or at least one product.");
       }
@@ -154,6 +157,8 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async () => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       try {
         const { cleared, submitStarted } = await getUserState(tenant).clearDraft();
         const warning = submitStarted ? " A submit of it had started, so the order may already be saved: check list_orders before entering it again." : "";
@@ -179,6 +184,8 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       const state = getUserState(tenant);
 
       // 1. Freeze the draft, so a line added while the order is being saved can't be lost.

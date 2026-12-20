@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CompanySettings, getSettings, updateSettings } from "../company/settings";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { refuseOverLimit } from "./write-limit";
 
 // get_company_settings (everyone) and update_company_settings (admins only). Each company keeps
 // its own values; the tools are the same for all of them (src/company/settings.ts).
@@ -62,6 +63,8 @@ export function registerCompanySettings(server: McpServer, tenant: TenantContext
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (changes) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       // The 403 of tool calls: the role read from D1 on this very request (src/tenant/resolve.ts).
       if (tenant.role !== "admin") {
         return toolError(

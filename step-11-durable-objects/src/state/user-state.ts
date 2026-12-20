@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 
 // UserState: one Durable Object per signed-in user per company (step 11). It holds the small,
-// short-lived state that must be exact: the draft order being built over several tool calls (and,
-// from prompt 5, the count behind the write limit). Finished orders are business records and live
+// short-lived state that must be exact: the draft order being built over several tool calls, and the
+// count behind the write limit. Finished orders are business records and live
 // in Neon, never here.
 //
 // Every call for one user reaches the same object, and it runs one piece of synchronous code at a
@@ -14,6 +14,11 @@ import { DurableObject } from "cloudflare:workers";
 //
 // It never learns whose state it holds from its callers. The name it is reached by
 // (src/state/index.ts) decides that.
+
+// The write limit: at most this many write-tool calls per user in any stretch of this length.
+export const WRITE_LIMIT = { calls: 20, windowMs: 60_000 };
+
+export type WriteCount = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
 export const MAX_DRAFT_LINES = 50; // the same limit as create_order
 
@@ -64,7 +69,32 @@ export class UserState extends DurableObject<Env> {
         product     TEXT    NOT NULL,
         quantity    INTEGER NOT NULL CHECK (quantity > 0)
       );
+      CREATE TABLE IF NOT EXISTS write_calls (
+        called_at INTEGER NOT NULL                           -- one row per write in the last minute
+      );
     `);
+  }
+
+  // Counts one write-tool call, or refuses it if this user has already made 20 in the last 60
+  // seconds. It looks back 60 seconds from now rather than counting per clock minute, which would let
+  // 40 calls through around the turn of a minute.
+  //
+  // There is no `await` here, so two calls can never both read "19" and both go ahead. That is why
+  // the count lives in a Durable Object and not in KV.
+  countWrite(): WriteCount {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    sql.exec("DELETE FROM write_calls WHERE called_at <= ?", now - WRITE_LIMIT.windowMs);
+    const { used, oldest } = sql
+      .exec<{ used: number; oldest: number | null }>("SELECT count(*) AS used, min(called_at) AS oldest FROM write_calls")
+      .one();
+    if (used >= WRITE_LIMIT.calls && oldest !== null) {
+      // A place comes free when the oldest call is 60 seconds old. Refused calls aren't counted, so
+      // trying too early never makes the wait longer.
+      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((oldest + WRITE_LIMIT.windowMs - now) / 1000)) };
+    }
+    sql.exec("INSERT INTO write_calls (called_at) VALUES (?)", now);
+    return { allowed: true };
   }
 
   // The current draft, or null if there isn't one.

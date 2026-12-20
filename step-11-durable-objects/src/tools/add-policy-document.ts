@@ -7,6 +7,7 @@ import { embed, toVectorLiteral } from "../search/embed";
 import { DELETE_DOCUMENT_SQL, INSERT_DOCUMENT_SQL, INSERT_PASSAGES_SQL } from "../search/queries";
 import { MAX_DOCUMENT_CHARACTERS, MAX_RULES, splitIntoPassages } from "../search/split";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { refuseOverLimit } from "./write-limit";
 
 // Step 08, prompt 6: let a company admin add or replace one sales policy document.
 //
@@ -57,6 +58,8 @@ export function registerAddPolicyDocument(server: McpServer, tenant: TenantConte
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ name, text }) => {
+      const refusal = await refuseOverLimit(tenant);
+      if (refusal) return refusal;
       if (tenant.role !== "admin") {
         return toolError(
           "Forbidden: only company admins can add policy documents, and you're a member of this company. Ask an admin of your company to do it.",

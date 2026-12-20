@@ -26,7 +26,7 @@ export function toolError(message: string) {
 // For when the user's Durable Object (src/state/) can't be reached.
 export function stateUnavailable(error: unknown, whatHappened: string) {
   console.error(`user state error: ${error instanceof Error ? `${error.name}: ${error.message}` : "unknown error"}`);
-  return toolError(`The draft order store could not be reached: ${whatHappened}. This is usually temporary: wait a moment and try again.`);
+  return toolError(`The server's store for drafts and limits could not be reached: ${whatHappened}. This is usually temporary: wait a moment and try again.`);
 }
 
 // For when Neon itself fails (a network or service problem, not the caller's fault).

@@ -57,6 +57,9 @@ export default defineConfig(async () => {
     resolve: { alias: { "zod/v4": "zod" } },
     test: {
       setupFiles: ["./test/apply-migrations.ts"],
+      // Two test files at a time. Each one opens its own connections to Neon, and when many open at
+      // once from one computer, some never get through and their tests fail for no real reason.
+      maxWorkers: 2,
       // Locally there is no Hyperdrive pool: every tool call opens a fresh TLS connection to Neon,
       // and a test that calls every tool with every argument makes dozens of them. 5 s (the default)
       // is too short for that; the deployed Worker, pooled by Hyperdrive, is much faster.
