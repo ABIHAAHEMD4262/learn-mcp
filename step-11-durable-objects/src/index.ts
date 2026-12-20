@@ -6,6 +6,11 @@ import { resolveTenant } from "./tenant";
 import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from "./auth/pages";
 import { createServer } from "./server";
 
+// The Durable Object class must be exported from the Worker's entry file, where Cloudflare looks for
+// it (cloudflare.config.ts, exports). The /mcp handler below stays stateless: tools reach a user's
+// object through src/state/.
+export { UserState } from "./state/user-state";
+
 // Created once, when the Worker starts. The handler keeps no request data:
 // for every request it calls createServer to build a fresh McpServer.
 // We pass the factory itself, never a server instance (Cloudflare handler API docs).

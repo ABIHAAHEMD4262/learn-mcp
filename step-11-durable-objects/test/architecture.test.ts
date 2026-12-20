@@ -79,6 +79,24 @@ describe("tool code", () => {
 
 });
 
+describe("per-user state", () => {
+  const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+
+  it("only src/state/index.ts reaches the Durable Objects, by the tenant helper's name", () => {
+    for (const [file, text] of Object.entries(SOURCES)) {
+      if (file.endsWith("/src/state/index.ts")) continue;
+      expect(text, file).not.toMatch(/env\.USER_STATE|idFromName|getByName|idFromString|newUniqueId/);
+    }
+    expect(SOURCES["../src/state/index.ts"]).toContain("env.USER_STATE.getByName(tenantObjectName(tenant))");
+  });
+
+  it("every tool opens the state of the tenant context from the token", () => {
+    for (const [file, text] of Object.entries(TOOL_SOURCES)) {
+      for (const match of text.matchAll(/getUserState\(([^)]*)\)/g)) expect(match[1]?.trim(), file).toBe("tenant");
+    }
+  });
+});
+
 describe("tenant routing", () => {
   // Every source file outside the tenant module and the database module, as text.
   const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });

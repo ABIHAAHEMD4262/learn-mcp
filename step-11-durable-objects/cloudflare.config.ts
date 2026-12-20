@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 // Importing the entry module (not just naming its path) lets `cf workers types` type its exports,
 // which the tests call as exports.default.fetch.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
@@ -98,6 +98,15 @@ export default defineConfig({
 				// From `npx cf d1 create --name learn-mcp-step-11-auth`. D1 ids are not secret.
 				id: "00000000-0000-0000-0000-000000000000", // TODO step 11: put the new id here
 			}),
+			// Step 11: one UserState Durable Object per user per company (src/state/), in this same
+			// Worker. Only src/state/index.ts uses this binding.
+			USER_STATE: bindings.durableObject({ worker: "learn-mcp-step-11", exportName: "UserState" }),
+		},
+		// Tells Cloudflare that UserState is a Durable Object class with SQLite storage, so a deploy
+		// creates its namespace. Removing or renaming the class needs a new entry here, not just a code
+		// change: the stored drafts belong to the class.
+		exports: {
+			UserState: exports.durableObject({ storage: "sqlite" }),
 		},
 	},
 });
