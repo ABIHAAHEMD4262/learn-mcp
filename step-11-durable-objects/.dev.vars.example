@@ -1,0 +1,37 @@
+# Local values go in .dev.vars (never committed; it is in .gitignore).
+# Copy this file to .dev.vars and fill in your own values. Never paste any of them into a chat.
+# Step 11 has its own values: don't reuse step 10's secret.
+
+# A long random string you generate yourself:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+# The deployed Worker gets its own value with `npx cf workers secrets update BETTER_AUTH_SECRET`, which you run yourself.
+BETTER_AUTH_SECRET=replace-with-your-own-random-secret
+
+# Local origin, so tokens issued by `npm run dev` are for http://localhost:8787/mcp.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Neon, step 11. Copy each string from Neon console > your project > Connect (pick branch and role).
+
+# `npm run dev` and the tests: step-11-dev as mcp_connector (db/migrations/0007), on the DIRECT host
+# (no "-pooler" in it), the way Hyperdrive connects. cloudflare.config.ts points the HYPERDRIVE
+# binding at it locally. The deployed Worker has no connection string: its string lives only in
+# the Hyperdrive config, which you create yourself with `npx cf hyperdrive create`.
+CONNECTOR_DATABASE_URL=postgresql://mcp_connector:password@ep-dev-example-123456.us-west-2.aws.neon.tech/neondb?sslmode=require
+
+# npm run db:migrate and db:seed, and the tests' setup: step-11-dev as the owner.
+MIGRATION_DATABASE_URL=postgresql://neondb_owner:password@ep-dev-example-123456.us-west-2.aws.neon.tech/neondb?sslmode=require
+
+# Only used with --target=step-11: the deployed branch, as the owner. The scripts also use it to
+# refuse to run when MIGRATION_DATABASE_URL points at step-11 by mistake.
+STEP11_MIGRATION_DATABASE_URL=postgresql://neondb_owner:password@ep-main-example-654321.us-west-2.aws.neon.tech/neondb?sslmode=require
+
+# Workers AI, for `npm run embed` (scripts/embed.ts), which embeds the policies on your machine.
+# Make a token in the Cloudflare dashboard: My Profile > API Tokens > Create Token > "Workers AI"
+# template (Workers AI Read and Edit). Deliberately NOT called CLOUDFLARE_API_TOKEN: cf would pick
+# that name up for deploys too. Your account ID is on the dashboard's Workers & Pages overview.
+WORKERS_AI_API_TOKEN=replace-with-your-workers-ai-token
+CLOUDFLARE_ACCOUNT_ID=replace-with-your-account-id
+
+# Optional: EMBEDDINGS=test makes `npm run dev` and `npm run embed` use the test embedder instead of
+# bge-m3 (no network). Leave it out to use the real model.
+# EMBEDDINGS=test
