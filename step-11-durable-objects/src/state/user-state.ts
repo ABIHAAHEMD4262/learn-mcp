@@ -25,8 +25,11 @@ export type Draft = {
   orderDate: string | null;
   lines: DraftLine[];
   updatedAt: string;
+  // A submit has started and hasn't finished. The draft can't be changed until it does.
+  submitStarted: boolean;
 };
 
+// A quantity of 0 removes the product.
 export type DraftChange = {
   customer?: string | undefined;
   orderDate?: string | undefined;
@@ -35,7 +38,11 @@ export type DraftChange = {
 
 // Expected problems come back as values, not thrown errors: a custom error class doesn't survive
 // the trip from the object back to the Worker.
-export type DraftChangeResult = { ok: true; draft: Draft } | { ok: false; problem: "too_many_lines" };
+export type DraftChangeResult = { ok: true; draft: Draft } | { ok: false; problem: "too_many_lines" | "submit_started" };
+export type BeginSubmitResult =
+  | { ok: true; draft: Draft }
+  | { ok: false; problem: "no_draft" }
+  | { ok: false; problem: "incomplete"; missing: string[] };
 
 export class UserState extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -48,7 +55,8 @@ export class UserState extends DurableObject<Env> {
         draft_id   TEXT    NOT NULL,
         customer   TEXT,
         order_date TEXT,
-        updated_at INTEGER NOT NULL                          -- milliseconds since 1970
+        updated_at INTEGER NOT NULL,                         -- milliseconds since 1970
+        submitting INTEGER NOT NULL DEFAULT 0                -- 1 while submit_draft saves the order
       );
       CREATE TABLE IF NOT EXISTS draft_lines (
         line_no     INTEGER PRIMARY KEY AUTOINCREMENT,       -- keeps the order they were added in
@@ -70,8 +78,13 @@ export class UserState extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     // All or nothing: if the draft would get too long, none of the change is kept.
     return this.ctx.storage.transactionSync((): DraftChangeResult => {
+      if (this.readDraft()?.submitStarted) return { ok: false, problem: "submit_started" };
+
       const keys = new Set(sql.exec<{ product_key: string }>("SELECT product_key FROM draft_lines").toArray().map((r) => r.product_key));
-      for (const item of change.items) keys.add(item.product.toLowerCase());
+      for (const item of change.items) {
+        if (item.quantity === 0) keys.delete(item.product.toLowerCase());
+        else keys.add(item.product.toLowerCase());
+      }
       if (keys.size > MAX_DRAFT_LINES) return { ok: false, problem: "too_many_lines" };
 
       sql.exec(
@@ -86,6 +99,10 @@ export class UserState extends DurableObject<Env> {
         Date.now(),
       );
       for (const item of change.items) {
+        if (item.quantity === 0) {
+          sql.exec("DELETE FROM draft_lines WHERE product_key = ?", item.product.toLowerCase());
+          continue;
+        }
         sql.exec(
           `INSERT INTO draft_lines (product_key, product, quantity) VALUES (?, ?, ?)
            ON CONFLICT (product_key) DO UPDATE SET product = excluded.product, quantity = excluded.quantity`,
@@ -98,11 +115,49 @@ export class UserState extends DurableObject<Env> {
     });
   }
 
+  // Throws the whole draft away. The next one gets a new draft ID.
+  clearDraft(): { cleared: boolean; submitStarted: boolean } {
+    const draft = this.readDraft();
+    this.deleteDraft();
+    return { cleared: draft !== null, submitStarted: draft?.submitStarted ?? false };
+  }
+
+  // submit_draft, in three moves: beginSubmit freezes the draft; the Worker saves the order in Neon;
+  // then finishSubmit clears the draft, or reopenDraft lets the user fix it. The object doesn't call
+  // Neon itself: while it waited, other calls for this user could slip in between.
+  //
+  // A draft whose submit was cut off stays frozen, and beginSubmit hands the same draft out again,
+  // with the same ID, so the retry can find an order that was already saved.
+  beginSubmit(): BeginSubmitResult {
+    const draft = this.readDraft();
+    if (!draft) return { ok: false, problem: "no_draft" };
+    const missing = [...(draft.customer ? [] : ["a customer"]), ...(draft.lines.length > 0 ? [] : ["at least one product"])];
+    if (missing.length > 0) return { ok: false, problem: "incomplete", missing };
+    this.ctx.storage.sql.exec("UPDATE draft SET submitting = 1");
+    return { ok: true, draft };
+  }
+
+  // Both name the draft they mean, so a late call can never touch a newer draft.
+  reopenDraft(draftId: string): void {
+    this.ctx.storage.sql.exec("UPDATE draft SET submitting = 0 WHERE draft_id = ?", draftId);
+  }
+
+  finishSubmit(draftId: string): void {
+    if (this.readDraft()?.draftId === draftId) this.deleteDraft();
+  }
+
+  private deleteDraft(): void {
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM draft_lines");
+      this.ctx.storage.sql.exec("DELETE FROM draft");
+    });
+  }
+
   private readDraft(): Draft | null {
     const sql = this.ctx.storage.sql;
     const [row] = sql
-      .exec<{ draft_id: string; customer: string | null; order_date: string | null; updated_at: number }>(
-        "SELECT draft_id, customer, order_date, updated_at FROM draft",
+      .exec<{ draft_id: string; customer: string | null; order_date: string | null; updated_at: number; submitting: number }>(
+        "SELECT draft_id, customer, order_date, updated_at, submitting FROM draft",
       )
       .toArray();
     if (!row) return null;
@@ -113,6 +168,7 @@ export class UserState extends DurableObject<Env> {
       orderDate: row.order_date,
       lines,
       updatedAt: new Date(row.updated_at).toISOString(),
+      submitStarted: row.submitting === 1,
     };
   }
 }

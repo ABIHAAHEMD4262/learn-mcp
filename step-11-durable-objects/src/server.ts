@@ -7,6 +7,7 @@ import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
+import { registerDraftOrder } from "./tools/draft-order";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
@@ -41,6 +42,9 @@ export function createServer(context: McpRequestContext): McpServer {
   registerGetSalesSummary(server, tenant);
   // Step 06: the first tool that writes: one order and its lines, in one transaction.
   registerCreateOrder(server, tenant);
+  // Step 11: an order built over several calls, kept in the user's own Durable Object until
+  // submit_draft saves it through the same code as create_order.
+  registerDraftOrder(server, tenant);
   registerListCompanyMembers(server, tenant);
   // Step 07: the company itself: which companies you're in, its settings, and its members.
   registerListMyCompanies(server, tenant);

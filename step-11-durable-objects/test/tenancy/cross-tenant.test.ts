@@ -31,6 +31,11 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   list_my_companies: [{}],
   get_company_settings: [{}],
   create_order: [],
+  // Step 11: the draft order. The cross-company cases for its writes are in test/draft-order.test.ts.
+  view_draft: [{}],
+  add_to_draft: [],
+  clear_draft: [],
+  submit_draft: [],
   update_company_settings: [],
   // Step 10: writes (admin only). Its cross-company cases are in test/tenancy/skills.test.ts.
   update_company_playbook: [],

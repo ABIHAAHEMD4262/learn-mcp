@@ -1,6 +1,6 @@
 import type { Query } from "../db/database";
 
-// The writes behind create_order. Everything here runs inside one forTenant(..., "write") transaction,
+// The writes behind create_order and submit_draft, called through saveOrder (./save-order.ts). Everything here runs inside one forTenant(..., "write") transaction,
 // so if any step fails (a name that isn't found, a constraint, a lost connection) nothing at all
 // is saved: never an order without its lines, or half its lines.
 //
@@ -26,7 +26,36 @@ export type CreatedOrder = {
 // A problem with what the caller asked for. The tool turns it into a clear, recoverable error.
 export class OrderProblem extends Error {}
 
-export async function insertOrder(query: Query, orgId: string, order: NewOrder): Promise<CreatedOrder> {
+// The order an earlier submit of this draft saved, or null. The same shape as a new order.
+export async function findOrderByDraft(query: Query, orgId: string, draftId: string): Promise<CreatedOrder | null> {
+  const rows = await query<{
+    order_number: string; order_date: string; customer: string;
+    line_no: number; product: string; quantity: number; unit_price: number; line_total: number;
+  }>(
+    `SELECT o.order_number, to_char(o.order_date, 'YYYY-MM-DD') AS order_date, c.name AS customer,
+            i.line_no::int, p.name AS product, i.quantity,
+            i.unit_price::float8 AS unit_price, round(i.quantity * i.unit_price, 2)::float8 AS line_total
+     FROM orders o
+     JOIN customers c   ON c.org_id = $1 AND c.customer_id = o.customer_id
+     JOIN order_items i ON i.org_id = $1 AND i.order_id = o.order_id
+     JOIN products p    ON p.org_id = $1 AND p.product_id = i.product_id
+     WHERE o.org_id = $1 AND o.draft_id = $2
+     ORDER BY i.line_no`,
+    [orgId, draftId],
+  );
+  const first = rows[0];
+  if (!first) return null;
+  return {
+    orderNumber: first.order_number,
+    orderDate: first.order_date,
+    customer: first.customer,
+    lines: rows.map((l) => ({ lineNo: l.line_no, product: l.product, quantity: l.quantity, unitPrice: l.unit_price, lineTotal: l.line_total })),
+    total: Math.round(rows.reduce((sum, l) => sum + l.line_total, 0) * 100) / 100,
+  };
+}
+
+// draftId is set only by submit_draft (db/migrations/0013).
+export async function insertOrder(query: Query, orgId: string, order: NewOrder, draftId?: string): Promise<CreatedOrder> {
   // 1. The customer: an exact name or email, ignoring case.
   const customers = await query<{ customer_id: string; name: string; email: string }>(
     `SELECT customer_id::text, name, email FROM customers
@@ -65,14 +94,14 @@ export async function insertOrder(query: Query, orgId: string, order: NewOrder):
   }
 
   // 3. The order itself, with the next free number (SO-00261 after SO-00260). The UNIQUE
-  //    (org_id, order_number) constraint catches two orders created at the same moment; the tool
+  //    (org_id, order_number) constraint catches two orders created at the same moment; saveOrder
   //    then simply tries again.
   const [created] = await query<{ order_id: string; order_number: string }>(
-    `INSERT INTO orders (org_id, order_number, customer_id, order_date)
-     SELECT $1, 'SO-' || lpad((COALESCE(max(substring(order_number FROM '^SO-(\\d+)$')::int), 0) + 1)::text, 5, '0'), $2, $3::date
+    `INSERT INTO orders (org_id, order_number, customer_id, order_date, draft_id)
+     SELECT $1, 'SO-' || lpad((COALESCE(max(substring(order_number FROM '^SO-(\\d+)$')::int), 0) + 1)::text, 5, '0'), $2, $3::date, $4::text
      FROM orders WHERE org_id = $1
      RETURNING order_id::text, order_number`,
-    [orgId, customer.customer_id, order.orderDate],
+    [orgId, customer.customer_id, order.orderDate, draftId ?? null],
   );
   if (!created) throw new Error("The order row was not returned after INSERT.");
 

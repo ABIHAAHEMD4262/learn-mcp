@@ -54,6 +54,11 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   // create_order writes, so it has no "succeeds and shows nothing of B" case here. Its
   // cross-company cases are in "create_order across companies" below.
   create_order: [],
+  // Step 11: the draft order. The cross-company cases for its writes are in test/draft-order.test.ts.
+  view_draft: [{}],
+  add_to_draft: [],
+  clear_draft: [],
+  submit_draft: [],
   // Step 07's company tools. The two that only read are called here; the three that write (admin
   // only) have their cross-company cases in test/company.test.ts.
   list_my_companies: [{}],

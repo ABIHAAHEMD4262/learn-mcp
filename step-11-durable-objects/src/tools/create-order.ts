@@ -1,16 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant";
-import { forTenant } from "../db/database";
-import { type CreatedOrder, OrderProblem, insertOrder } from "../sales/create-order";
+import { OrderProblem } from "../sales/create-order";
+import { describeOrder, saveOrder } from "../sales/save-order";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 
 const MAX_LINES = 50;
-const MAX_QUANTITY = 10_000;
-// Two people creating orders at the same moment can pick the same next number; one then retries.
-const NUMBER_ATTEMPTS = 3;
-
-const today = () => new Date().toISOString().slice(0, 10);
+export const MAX_QUANTITY = 10_000;
 
 const CreateOrderInput = z.object({
   customer: z
@@ -44,7 +40,7 @@ const CreateOrderInput = z.object({
     .describe("The order lines: which products and how many of each. Each product at most once."),
 });
 
-const CreateOrderOutput = z.object({
+export const CreateOrderOutput = z.object({
   orderNumber: z.string(),
   orderDate: z.string(),
   customer: z.string(),
@@ -60,9 +56,6 @@ const CreateOrderOutput = z.object({
   total: z.number(),
 });
 
-const isNumberClash = (error: unknown) =>
-  typeof error === "object" && error !== null && (error as { code?: string }).code === "23505";
-
 export function registerCreateOrder(server: McpServer, tenant: TenantContext): void {
   server.registerTool(
     "create_order",
@@ -72,7 +65,7 @@ export function registerCreateOrder(server: McpServer, tenant: TenantContext): v
         "Record a new sales order for an existing customer of the signed-in user's company, with one or more product lines. " +
         "Each line's price is the product's current list price. The order and all its lines are saved together, or not at all. " +
         "Only call this when the user has clearly asked to create the order and confirmed the customer, products and quantities; each call creates a new order. " +
-        "If any of those is missing or unsure, use open_order_form instead, so the user picks them in a form.",
+        "If any of those is missing or unsure, use open_order_form instead, so the user picks them in a form, or add_to_draft to build the order over several messages.",
       inputSchema: CreateOrderInput,
       outputSchema: CreateOrderOutput,
       // Not read-only: it adds rows. Not destructive: it never changes or removes existing ones.
@@ -80,31 +73,13 @@ export function registerCreateOrder(server: McpServer, tenant: TenantContext): v
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async ({ customer, orderDate, items }) => {
-      const date = orderDate ?? today();
-      if (date > today()) return toolError(`The order date ${date} is in the future. Use today (${today()}) or an earlier date.`);
-
-      const seen = new Set<string>();
-      const repeated = items.map((i) => i.product.toLowerCase()).filter((p) => seen.has(p) || !seen.add(p));
-      if (repeated.length > 0) {
-        return toolError(`Each product may appear on only one line. Combine the quantities for: ${[...new Set(repeated)].join(", ")}.`);
+      try {
+        const { order } = await saveOrder(tenant, { customer, orderDate, items });
+        return toolResult(`Created ${describeOrder(order)}`, order);
+      } catch (error) {
+        if (error instanceof OrderProblem) return toolError(error.message);
+        return databaseUnavailable(error, "the order was not saved (nothing was written)");
       }
-
-      let order: CreatedOrder | undefined;
-      for (let attempt = 1; !order; attempt++) {
-        try {
-          // The company comes from the verified tenant, never from the arguments.
-          order = await forTenant(tenant, (query) => insertOrder(query, tenant.orgId, { customer, orderDate: date, items }), "write");
-        } catch (error) {
-          if (error instanceof OrderProblem) return toolError(error.message);
-          if (isNumberClash(error) && attempt < NUMBER_ATTEMPTS) continue;
-          return databaseUnavailable(error, "the order was not saved (nothing was written)");
-        }
-      }
-
-      const summary =
-        `Created order ${order.orderNumber} for ${order.customer} on ${order.orderDate}, total ${order.total.toFixed(2)}:\n` +
-        order.lines.map((l) => `- ${l.quantity} × ${l.product} at ${l.unitPrice.toFixed(2)} = ${l.lineTotal.toFixed(2)}`).join("\n");
-      return toolResult(summary, order);
     },
   );
 }

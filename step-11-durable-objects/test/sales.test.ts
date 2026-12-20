@@ -40,11 +40,13 @@ const rows = (reply: Reply) => data(reply).rows as Record<string, unknown>[];
 const ask = (token: string, args: Record<string, unknown>) => call(token, "answer_business_question", args);
 
 describe("the tool list", () => {
-  it("has exactly the six sales tools, the admin tools and the company tools, read-only except the six that write", async () => {
+  it("has exactly the sales tools, the draft order tools, the admin tools and the company tools, read-only except the nine that write", async () => {
     const tools = (await rpc(danaToken, "tools/list")).result?.tools ?? [];
     expect(tools.map((t) => t.name).sort()).toEqual([
       "add_policy_document",
+      "add_to_draft",
       "answer_business_question",
+      "clear_draft",
       "compare_designs",
       "create_order",
       "describe_schema",
@@ -58,10 +60,12 @@ describe("the tool list", () => {
       "open_order_form",
       "remove_member",
       "search_sales_policy",
+      "submit_draft",
       "update_company_playbook",
       "update_company_settings",
+      "view_draft",
     ]);
-    const writers = new Set(["add_policy_document", "create_order", "update_company_playbook", "update_company_settings", "invite_member", "remove_member"]);
+    const writers = new Set(["add_policy_document", "create_order", "update_company_playbook", "update_company_settings", "invite_member", "remove_member", "add_to_draft", "clear_draft", "submit_draft"]);
     for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(!writers.has(tool.name));
   });
 
