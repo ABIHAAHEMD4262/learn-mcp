@@ -110,7 +110,7 @@ describe("the import queue", () => {
 
   it("the import tools pass on the tenant context from the token", () => {
     for (const [file, text] of Object.entries(TOOL_SOURCES)) {
-      for (const match of text.matchAll(/startImport\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
+      for (const match of text.matchAll(/(?:startImport|readImportStatus)\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
     }
   });
 });

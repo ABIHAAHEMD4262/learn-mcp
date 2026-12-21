@@ -9,6 +9,7 @@ import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerDraftOrder } from "./tools/draft-order";
+import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
@@ -48,6 +49,7 @@ export function createServer(context: McpRequestContext): McpServer {
   registerDraftOrder(server, tenant);
   // Step 12: many orders from a CSV, saved in the background through a queue.
   registerBulkImportOrders(server, tenant);
+  registerGetImportStatus(server, tenant);
   registerListCompanyMembers(server, tenant);
   // Step 07: the company itself: which companies you're in, its settings, and its members.
   registerListMyCompanies(server, tenant);

@@ -72,6 +72,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   get_company_settings: [{}],
   // Step 12: writes (admin only). Its cross-company cases are in test/bulk-import.test.ts.
   bulk_import_orders: [],
+  // Read-only. Imports of other people and companies are in test/import-status.test.ts.
+  get_import_status: [{}],
   update_company_settings: [],
   // Step 10: writes (admin only). Its cross-company cases are in test/tenancy/skills.test.ts.
   update_company_playbook: [],

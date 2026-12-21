@@ -7,7 +7,7 @@ import { databaseUnavailable, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
 
 // Step 12, prompt 4: starts a bulk import and answers at once. The rows are saved in the background
-// by the queue's consumer.
+// by the queue's consumer (src/imports/consume.ts), and get_import_status says how it is going.
 
 const Input = z.object({
   csv: z
@@ -22,7 +22,7 @@ const Input = z.object({
 });
 
 const Output = z.object({
-  importId: z.string().describe("Identifies this import when checking on it."),
+  importId: z.string().describe("Pass this to get_import_status."),
   rowsQueued: z.number().int(),
   status: z.literal("running"),
 });
@@ -35,7 +35,7 @@ export function registerBulkImportOrders(server: McpServer, tenant: TenantContex
       description:
         `Import many past orders into the signed-in user's company from CSV text (up to ${MAX_IMPORT_ROWS} orders). Only company admins can use it. ` +
         "It answers at once with an import ID, and the orders are saved in the background: a success here means the import has STARTED, not that the orders are saved. " +
-        "Rows with a problem are skipped and reported with a reason; the good rows are still saved. " +
+        "Use get_import_status with that ID to see when it is finished. Rows with a problem are skipped and reported there with a reason; the good rows are still saved. " +
         "Pass the user's CSV unchanged: don't fix, reorder or drop rows. Call it once per file, after the user has asked for the import: every call imports the orders again. " +
         "For one order use create_order.",
       inputSchema: Input,
@@ -64,7 +64,7 @@ export function registerBulkImportOrders(server: McpServer, tenant: TenantContex
       try {
         const { importId } = await startImport(tenant, rows);
         return toolResult(
-          `Import started: ${rows.length} order${rows.length === 1 ? "" : "s"} will be saved in the background. Import ID: ${importId}. The orders are not saved yet.`,
+          `Import started: ${rows.length} order${rows.length === 1 ? "" : "s"} will be saved in the background. Import ID: ${importId}. The orders are not saved yet: check with get_import_status in about 10 seconds.`,
           { importId, rowsQueued: rows.length, status: "running" as const },
         );
       } catch (error) {
