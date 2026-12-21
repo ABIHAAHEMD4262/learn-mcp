@@ -43,6 +43,14 @@ This bootcamp aims for all three, so it teaches three professional capabilities 
 
 Build with AI. Think independently of AI. Deliver measurable value through AI. Together they are the foundation for becoming one of the next generation of Forward Deployed Engineers.
 
+## Three layers of AI, and the next one: where this bootcamp fits
+
+As of December 2026, OpenAI and Anthropic ship the same three layers of AI product: **chat** (ChatGPT, Claude), **proactive** (OpenAI Dots, Claude Duet) and **hands-on** (OpenAI Skydive, Claude in Chrome). The fourth, **physical**, is our forecast for 2027 and beyond. These layers are the map that ties all the Panaversity bootcamps together, from using AI at work to building workers that run machines.
+
+<img src="assets/three-layers-here.png" alt="The Three Layers of AI, and the Next One, with Build and Sell MCP Apps marked: Build for it, on layer 1. From the top: layer 4, Physical, a forecast for 2027 and beyond, where AI runs machines, robots and devices and only a person restarts after a stop (Anthropic's Model Hardware Standard, in research preview); layer 3, Hands-on, where AI works a computer or browser signed in as you (OpenAI Skydive, Claude in Chrome); layer 2, Proactive, where AI comes to you first within standing rules you set (OpenAI Dots, Claude Duet); layer 1, Chat, where you ask or hand over a task (ChatGPT, Claude). A band at the foot: in every layer, people set the limits, AI acts within them, and people stay accountable." width="100%">
+
+**This bootcamp:** you **build for** layer 1: MCP servers and MCP Apps that people use from inside Claude and ChatGPT, the chat apps they already have. The key difference you will meet later: hands-on tools act **as you**; the AI Workers that the later bootcamps build act **as themselves**, with their own identity, written limits and a named owner. In every layer, people set the limits, AI acts within them, and people stay accountable. Read the full map in the book: [Three Layers and the Next One](https://agentfactory.panaversity.org/three-layers/).
+
 ## The big idea: outcome as a service
 
 Clients don't want to be in the software business. They want the work done. In a [short keynote](https://www.facebook.com/share/v/1FLUJtzSXp/) in December 2026, the innovation strategist Shawn Kanungo put it bluntly: "SaaS is dead." Customers want to pay for "outcomes," and software will "go headless": people tell their AI agent the goal, and the agent uses the software in the background. That is one speaker's view, not proof, but *The AI Agent Factory* makes [outcome as a service](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/#outcome-as-a-service-the-theme-of-this-book) its main theme, with one correction: software doesn't die. It becomes the rails the agents run on.
