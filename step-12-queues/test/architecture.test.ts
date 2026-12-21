@@ -97,6 +97,24 @@ describe("per-user state", () => {
   });
 });
 
+describe("the import queue", () => {
+  const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+
+  it("only src/imports/start.ts sends to the queue, in the envelope of the tenant context", () => {
+    for (const [file, text] of Object.entries(SOURCES)) {
+      if (file.endsWith("/src/imports/start.ts")) continue;
+      expect(text, file).not.toMatch(/env\.ORDER_IMPORTS/);
+    }
+    expect(SOURCES["../src/imports/start.ts"]).toContain("tenant: tenantEnvelope(tenant)");
+  });
+
+  it("the import tools pass on the tenant context from the token", () => {
+    for (const [file, text] of Object.entries(TOOL_SOURCES)) {
+      for (const match of text.matchAll(/startImport\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
+    }
+  });
+});
+
 describe("tenant routing", () => {
   // Every source file outside the tenant module and the database module, as text.
   const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });

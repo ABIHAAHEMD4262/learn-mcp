@@ -37,6 +37,13 @@ const POLICY_ROWS = (mark: string): [string, unknown[]][] => [
   ],
 ];
 
+// One import with one row for each company in the matrix (0014), removed again at the end.
+const IMPORT_ID = crypto.randomUUID();
+const IMPORT_ROWS: [string, unknown[]][] = [
+  ["INSERT INTO imports (org_id, import_id, created_by, total_rows) VALUES (current_setting('app.tenant_id'), $1, 'matrix-test', 1)", [IMPORT_ID]],
+  ["INSERT INTO import_rows (org_id, import_id, row_no, outcome) VALUES (current_setting('app.tenant_id'), $1, 2, 'saved')", [IMPORT_ID]],
+];
+
 const QUESTIONS = [
   "monthly_revenue", "top_products", "best_customers", "revenue_by_category", "revenue_by_city",
   "average_order_value", "largest_orders", "slow_movers", "inactive_customers", "price_changes",
@@ -63,6 +70,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   // only) have their cross-company cases in test/company.test.ts.
   list_my_companies: [{}],
   get_company_settings: [{}],
+  // Step 12: writes (admin only). Its cross-company cases are in test/bulk-import.test.ts.
+  bulk_import_orders: [],
   update_company_settings: [],
   // Step 10: writes (admin only). Its cross-company cases are in test/tenancy/skills.test.ts.
   update_company_playbook: [],
@@ -82,6 +91,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
 const COMPANY_TABLES = [
   "public.categories", "public.customers", "public.products", "public.orders", "public.order_items",
   "public.company_settings", "public.company_playbook", "public.policy_documents", "public.policy_passages",
+  "public.imports", "public.import_rows",
   "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
@@ -125,9 +135,11 @@ beforeAll(async () => {
     ["INSERT INTO company_playbook (org_id, monthly_sales_target) VALUES ($1, 4321)", [ORG_B]],
     // Company B's policy document and passage (0010).
     ...POLICY_ROWS(MARK_B),
+    // Company B's import (0014).
+    ...IMPORT_ROWS,
   ]);
   // The demo company's own policy document for the matrix, removed again at the end.
-  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, POLICY_ROWS("Demo"));
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [...POLICY_ROWS("Demo"), ...IMPORT_ROWS]);
   // The demo company's settings row, so the matrix finds one of A's own rows in every table. It is
   // ordinary demo data and stays (the defaults, written once).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
@@ -155,13 +167,15 @@ afterAll(async () => {
   await asTenant(
     env.MIGRATION_DATABASE_URL,
     ORG_B,
-    ["policy_passages", "policy_documents", "company_playbook", "company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+    ["policy_passages", "policy_documents", "company_playbook", "company_settings", "staging.flat_sales", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((table) => [
       `DELETE FROM ${table} WHERE org_id = $1`,
       [ORG_B],
     ]),
   );
   // The demo company's test document (its passage goes with it: ON DELETE CASCADE).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [
+    ["DELETE FROM import_rows WHERE org_id = $1 AND import_id = $2", [DEMO_ORG, IMPORT_ID]],
+    ["DELETE FROM imports WHERE org_id = $1 AND import_id = $2", [DEMO_ORG, IMPORT_ID]],
     ["DELETE FROM policy_documents WHERE org_id = $1 AND document_id = $2", [DEMO_ORG, POLICY_DOC]],
     ["DELETE FROM company_playbook WHERE org_id = $1 AND updated_by = 'matrix-test'", [DEMO_ORG]],
   ]);

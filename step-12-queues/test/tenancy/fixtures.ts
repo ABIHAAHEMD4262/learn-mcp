@@ -21,6 +21,10 @@ export type Company = {
 export const A: Company = { orgId: `zz_ten_a_${SUFFIX}`, mark: `ZZA${SUFFIX}`, ownerUrl: () => env.MIGRATION_DATABASE_URL, tier: "shared" };
 export const B: Company = { orgId: `zz_ten_b_${SUFFIX}`, mark: `ZZB${SUFFIX}`, ownerUrl: () => env.ENTERPRISE_MIGRATION_DATABASE_URL, tier: "enterprise" };
 
+// The import each company starts with. The same ID in both on purpose: it is the company that must
+// keep them apart.
+export const IMPORT_ID = crypto.randomUUID();
+
 export type People = {
   ada: { userId: string; token: string; email: string }; // admin of A
   ben: { userId: string; token: string; email: string }; // admin of B
@@ -64,6 +68,9 @@ async function seedRows(c: Company): Promise<void> {
        VALUES ($1, 5000, jsonb_build_array(jsonb_build_object('term', 'case', 'meaning', $2 || ' case')), jsonb_build_array($2 || ' sign-off'))`,
       [c.orgId, c.mark],
     ],
+    // Step 12: a finished import each, with the marker in its failed row's reason.
+    ["INSERT INTO imports (org_id, import_id, created_by, total_rows, status, ended_at) VALUES ($1, $2, 'someone', 1, 'finished', now())", [c.orgId, IMPORT_ID]],
+    ["INSERT INTO import_rows (org_id, import_id, row_no, outcome, reason) VALUES ($1, $2, 2, 'failed', $3 || ' reason')", [c.orgId, IMPORT_ID, c.mark]],
   ]);
 }
 
@@ -110,7 +117,7 @@ export async function tearDown(): Promise<void> {
     await asTenant(
       url,
       c.orgId,
-      ["company_playbook", "company_settings", "staging.flat_sales", "order_items", "orders", "products", "customers", "categories"].map((table) => [
+      ["company_playbook", "company_settings", "staging.flat_sales", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((table) => [
         `DELETE FROM ${table} WHERE org_id = $1`,
         [c.orgId],
       ]),

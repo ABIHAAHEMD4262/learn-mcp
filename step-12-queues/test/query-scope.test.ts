@@ -11,18 +11,20 @@ import { describe, expect, it } from "vitest";
 // that query leaks. This test reads the SQL instead of running it, so it fails the moment a
 // query loses its filter, whatever the policies do. (NOTES.md says which check catches which bug.)
 //
-// It reads every SQL string in src/tools, src/sales and src/search, so a new query is checked automatically.
+// It reads every SQL string in src/tools, src/sales, src/search and src/imports, so a new query is checked automatically.
 
 const SOURCES = {
   ...import.meta.glob<string>("../src/tools/*.ts", { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob<string>("../src/sales/*.ts", { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob<string>("../src/search/*.ts", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob<string>("../src/imports/*.ts", { query: "?raw", import: "default", eager: true }),
 };
 
 const COMPANY_TABLES = [
   "categories", "customers", "products", "orders", "order_items",
   "flat_sales", "sales_1nf", "orders_2nf", "order_lines_2nf",
   "policy_documents", "policy_passages",
+  "imports", "import_rows",
 ];
 
 // Words that can follow a table name but are not an alias.

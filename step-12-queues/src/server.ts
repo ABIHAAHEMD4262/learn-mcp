@@ -2,6 +2,7 @@ import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { tenantFromAuthInfo } from "./tenant";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerSkills } from "./skills";
+import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerCompanyPlaybook } from "./tools/company-playbook";
 import { registerCompanySettings } from "./tools/company-settings";
 import { registerCompareDesigns } from "./tools/compare-designs";
@@ -45,6 +46,8 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 11: an order built over several calls, kept in the user's own Durable Object until
   // submit_draft saves it through the same code as create_order.
   registerDraftOrder(server, tenant);
+  // Step 12: many orders from a CSV, saved in the background through a queue.
+  registerBulkImportOrders(server, tenant);
   registerListCompanyMembers(server, tenant);
   // Step 07: the company itself: which companies you're in, its settings, and its members.
   registerListMyCompanies(server, tenant);

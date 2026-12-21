@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const TABLE = `zz_privilege_check_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const PERMISSION_DENIED = "42501";
-const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "company_playbook", "policy_documents", "policy_passages"];
+const BUSINESS_TABLES = ["categories", "customers", "products", "orders", "order_items", "company_settings", "company_playbook", "policy_documents", "policy_passages", "imports", "import_rows"];
 
 const owner = () => neon(env.MIGRATION_DATABASE_URL);
 const connector = () => neon(env.CONNECTOR_DATABASE_URL);
@@ -62,7 +62,7 @@ describe("mcp_connector", () => {
        FROM unnest($1::text[]) AS t ORDER BY t`,
       [BUSINESS_TABLES],
     );
-    const writable = new Set(["orders", "order_items", "company_settings", "company_playbook", "policy_documents", "policy_passages"]);
+    const writable = new Set(["orders", "order_items", "company_settings", "company_playbook", "policy_documents", "policy_passages", "imports", "import_rows"]);
     // add_policy_document (0010) replaces a document by deleting its old version.
     const deletable = new Set(["policy_documents", "policy_passages"]);
     expect(rows).toEqual(
@@ -84,6 +84,17 @@ describe("mcp_connector", () => {
               has_column_privilege(current_user, 'public.company_settings', 'org_id', 'UPDATE') AS org_id`,
     );
     expect(row).toEqual({ currency: true, threshold: true, org_id: false });
+  });
+
+  it("may change only how an import ended, never who started it, its size or a finished row (0014)", async () => {
+    const [row] = await connector().query(
+      `SELECT has_column_privilege(current_user, 'public.imports', 'status', 'UPDATE') AS status,
+              has_column_privilege(current_user, 'public.imports', 'org_id', 'UPDATE') AS org_id,
+              has_column_privilege(current_user, 'public.imports', 'created_by', 'UPDATE') AS created_by,
+              has_column_privilege(current_user, 'public.imports', 'total_rows', 'UPDATE') AS total_rows,
+              has_any_column_privilege(current_user, 'public.import_rows', 'UPDATE') AS finished_rows`,
+    );
+    expect(row).toEqual({ status: true, org_id: false, created_by: false, total_rows: false, finished_rows: false });
   });
 
   it("can use pgvector's cosine distance, <=> (0010 grants the extension's functions)", async () => {
