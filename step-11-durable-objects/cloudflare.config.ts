@@ -60,7 +60,7 @@ export default defineConfig({
 			// DATABASE_URL secret is gone: the deployed Worker holds no connection string at all.
 			HYPERDRIVE: bindings.hyperdrive({
 				// learn-mcp-step-11-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
-				id: "00000000000000000000000000000000", // TODO step 11: put the new id here
+				id: "d137eecc95644336aecc9962f3379ae1",
 				dev: { connectionString: localConnectionString("HYPERDRIVE") },
 			}),
 			// The enterprise tier's own database (stockroom_enterprise, see tenant-databases.ts and
@@ -69,7 +69,7 @@ export default defineConfig({
 			// Query caching is off here too.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
 				// learn-mcp-step-11-enterprise-db, from `npx cf hyperdrive create`.
-				id: "00000000000000000000000000000000", // TODO step 11: put the new id here
+				id: "6609facddcf040739977fa1bd8ec4e36",
 				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
 			}),
 			// Per-company settings cache (src/company/settings.ts), always under company-scoped keys such as
@@ -77,7 +77,7 @@ export default defineConfig({
 			// `cf dev` and the tests use a local KV; the deployed Worker uses this id.
 			CONFIG: bindings.kv({
 				// From `npx cf kv namespaces create --title learn-mcp-step-11-config`. KV ids are not secret.
-				id: "00000000000000000000000000000000", // TODO step 11: put the new id here
+				id: "24d7351dfd124a708e28a60620900597",
 			}),
 			// Workers AI, for embeddings (src/search/embed.ts): bge-m3 turns a question or a policy rule
 			// into 1,024 numbers. There is no local simulation of Workers AI, so `cf dev` calls the real
@@ -96,7 +96,7 @@ export default defineConfig({
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-11-auth",
 				// From `npx cf d1 create --name learn-mcp-step-11-auth`. D1 ids are not secret.
-				id: "00000000-0000-0000-0000-000000000000", // TODO step 11: put the new id here
+				id: "55826c6e-9122-4d8d-ae09-6cd4cb1c651a",
 			}),
 			// Step 11: one UserState Durable Object per user per company (src/state/), in this same
 			// Worker. Only src/state/index.ts uses this binding.
