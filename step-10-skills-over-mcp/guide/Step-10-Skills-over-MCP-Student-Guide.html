@@ -67,8 +67,6 @@
   .wall { text-align: center; color: #d1242f; font-weight: 700; font-size: 12px; margin-top: 8px; }
 
   /* Screenshot slot */
-  .shot { border: 2px dashed #8c959f; border-radius: 8px; background: #f6f8fa; padding: 22px 14px; text-align: center; color: #57606a; margin: 12px 0 4px; break-inside: avoid; }
-  .shot b { color: #24292f; }
   .mk { display: inline-block; width: 18px; height: 18px; line-height: 18px; border-radius: 50%; background: #d1242f; color: #fff; font-size: 11px; font-weight: 700; text-align: center; font-style: normal; margin: 0 2px; }
   .fig { margin: 12px auto 16px; break-inside: avoid; }
   .fig .im { position: relative; line-height: 0; }
@@ -77,7 +75,8 @@
   .mk.at { position: absolute; transform: translate(-50%,-50%); margin: 0; box-shadow: 0 0 0 2px #fff; }
   .term { font-size: 10px; line-height: 1.55; background: #16181d; color: #e6e6e6; border-color: #16181d; break-inside: avoid; }
   h2, h3 { break-after: avoid; }
-  tr, table { break-inside: avoid; }
+  tr, table, pre, .callout { break-inside: avoid; }
+  p.lead { break-after: avoid; }
   .footer { font-style: italic; margin-top: 8px; }
 </style>
 </head>
@@ -86,9 +85,25 @@
 <h1>Step 10: Skills over MCP — Beginner Guide</h1>
 <div class="byline">Guide: Syeda Abiha Ahmed · Bootcamp: <a href="https://github.com/panaversity/learn-mcp">learn-mcp</a> · December 2026</div>
 
-<h2>Is step mein kya ho raha hai?</h2>
+<h2>Words to know first</h2>
+<p class="lead">You will see these words many times in this guide. Read them once now, and come back when you forget one.</p>
+<table>
+  <tr><th style="width:24%">Word</th><th>What it means</th></tr>
+  <tr><td><b>MCP server</b></td><td>The program you are building. It gives an AI app, such as Claude or ChatGPT, safe access to a company's data and actions.</td></tr>
+  <tr><td><b>Tool</b></td><td>One action the AI can take, such as <code>list_orders</code>.</td></tr>
+  <tr><td><b>Skill</b></td><td>Written instructions that teach the AI how to do a whole job well, step by step, using the tools.</td></tr>
+  <tr><td><b><code>SKILL.md</code></b></td><td>The text file that holds a skill. It starts with a name and a description, and the instructions come after.</td></tr>
+  <tr><td><b>Playbook</b></td><td>One company's own facts and rules: its sales target, what its product words mean, and who must approve a review. In this step it is a skill called <code>company-playbook</code>.</td></tr>
+  <tr><td><b>Tenant</b></td><td>One customer company that uses your server. Many tenants share the same server.</td></tr>
+  <tr><td><b>Tenant isolation</b></td><td>Keeping companies apart, so that one company can never see another company's data.</td></tr>
+  <tr><td><b>Digest</b></td><td>A fingerprint of a file. If even one letter in the file changes, the digest changes, so the app knows the skill is new.</td></tr>
+  <tr><td><b><code>cacheScope</code></b></td><td>A label that says who may reuse a saved answer. <code>private</code> means it must not be shared with other users.</td></tr>
+  <tr><td><b>Row-level security</b></td><td>A lock inside the database. Each company can read only its own rows, even if the code has a mistake.</td></tr>
+</table>
 
-<p><b>Aap bootcamp mein kahan hain:</b> yeh <a href="https://github.com/panaversity/learn-mcp#roadmap">21 steps ke roadmap</a> ka <b>Step 10</b> hai, aur Milestone 3 ka aakhri step. Har step usi <b>ek MCP server</b> ko aage barhata hai jo aap apne client <a href="https://github.com/panaversity/learn-mcp#your-client-stockroom">Stockroom</a> ke liye bana rahe hain:</p>
+<h2>What happens in this step?</h2>
+
+<p><b>Where you are in the bootcamp:</b> this is <b>Step 10</b> of the <a href="https://github.com/panaversity/learn-mcp#roadmap">21-step roadmap</a>, and the last step of Milestone 3. Every step adds to the same <b>one MCP server</b>, which you are building for your client, <a href="https://github.com/panaversity/learn-mcp#your-client-stockroom">Stockroom</a>:</p>
 
 <div class="crumbs">
   <span class="pill">Step 8: search by meaning</span><span class="arrow">→</span>
@@ -99,171 +114,168 @@
 
 <div class="ba avoid">
   <div class="box">
-    <h4>Pehle (Step 9)</h4>
-    <div class="row t"><span>🔧 <b>Tools</b> &nbsp;sales, orders, search, members…</span><span class="who">AI chunta hai</span></div>
-    <div class="row w"><span>🖼️ <b>Widgets</b> &nbsp;chart, table, order form</span><span class="who">tool ke saath</span></div>
-    <div class="row empty"><span>📘 <b>Skills</b> &nbsp;nahi</span><span class="who">—</span></div>
+    <h4>Before (Step 9)</h4>
+    <div class="row t"><span>🔧 <b>Tools</b> &nbsp;sales, orders, search, members…</span><span class="who">the AI chooses</span></div>
+    <div class="row w"><span>🖼️ <b>Widgets</b> &nbsp;chart, table, order form</span><span class="who">shown with a tool</span></div>
+    <div class="row empty"><span>📘 <b>Skills</b> &nbsp;none</span><span class="who">—</span></div>
   </div>
   <div class="bigarrow">→</div>
   <div class="box after">
-    <h4>Ab (Step 10)</h4>
-    <div class="row t"><span>🔧 <b>Tools</b> waise hi + <code>update_company_playbook</code><span class="new">NAYA</span></span><span class="who">sirf admin</span></div>
-    <div class="row s"><span>📘 <code>monthly-sales-review</code><span class="new">NAYA</span></span><span class="who">sab companies</span></div>
-    <div class="row p"><span>📙 <code>company-playbook</code><span class="new">NAYA</span></span><span class="who">har company ki apni</span></div>
+    <h4>Now (Step 10)</h4>
+    <div class="row t"><span>🔧 <b>Tools</b> as before + <code>update_company_playbook</code><span class="new">NEW</span></span><span class="who">admins only</span></div>
+    <div class="row s"><span>📘 <code>monthly-sales-review</code><span class="new">NEW</span></span><span class="who">all companies</span></div>
+    <div class="row p"><span>📙 <code>company-playbook</code><span class="new">NEW</span></span><span class="who">one per company</span></div>
   </div>
 </div>
-<div class="small">Wahi server, wahi Neon data · ab server tools ke saath "kaam karne ka tareeqa" bhi deta hai</div>
+<div class="small">Same server, same Neon data · now the server also teaches the AI how to do the work</div>
 
-<p><b>Tool aur skill mein farq:</b></p>
+<p class="lead"><b>The difference between a tool and a skill:</b></p>
 <table>
-  <tr><th>Cheez</th><th>Kya hai</th><th>Kab load hoti hai</th><th>Misaal</th></tr>
-  <tr><td><b>Tool</b></td><td>Kaam karne wala button. <i>Kya</i> kar sakte hain.</td><td>Har chat mein, description hamesha nazar aati hai</td><td><code>get_sales_summary</code></td></tr>
-  <tr><td><b>Skill</b> (naya)</td><td>Ek <code>SKILL.md</code> file: naam, ek line ki description, phir qadam ba qadam hidayat. Kaam <i>kaise</i> achha karna hai.</td><td>Pehle sirf description. Poori skill tab, jab kaam ko zaroorat ho</td><td><code>skill://…/monthly-sales-review</code></td></tr>
+  <tr><th>Thing</th><th>What it is</th><th>When it is loaded</th><th>Example</th></tr>
+  <tr><td><b>Tool</b></td><td>A button that does something. It says <i>what</i> the AI can do.</td><td>In every chat. The AI can always see its description</td><td><code>get_sales_summary</code></td></tr>
+  <tr><td><b>Skill</b> (new)</td><td>A <code>SKILL.md</code> file: a name, a one-line description, then step-by-step instructions. It says <i>how</i> to do the work well.</td><td>First only the description. The full skill is loaded when the work needs it</td><td><code>skill://…/monthly-sales-review</code></td></tr>
 </table>
 
-<p><b>Kyun?</b> Agar har tool ki description mein poora tareeqa likh dein to model ka context bhar jata hai, aur har user apne andaaz se poochhta hai to jawab bhi alag alag aate hain. Skill yeh tareeqa ek jagah rakhti hai, server par, tools ke bilkul saath. Tool badlein to skill bhi saath badal jaye, aur user ko kuch install nahi karna parta. (<a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp#why-this-step-matters">README: Why this step matters</a>)</p>
+<p><b>Why do we need it?</b> If you write the full method in every tool description, you fill up the AI's working memory. And if every user asks in their own way, the answers come out different each time. A skill keeps the method in one place: on the server, right beside the tools. When the tools change, the skill can change with them, and users have nothing to install. (<a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp#why-this-step-matters">README: Why this step matters</a>)</p>
 
-<p><b>Kahani (Stockroom):</b> har customer thora alag bechta hai. Stockroom chahta hai ke <b>ek</b> monthly sales review ka tareeqa sab ke liye ho, aur har customer ke apne targets, terms aur sign-off ke qaide sirf usi customer ko milein.</p>
+<p><b>The story (Stockroom):</b> every customer sells a little differently. Stockroom wants <b>one</b> method for the monthly sales review that everyone uses. It also wants each customer's own targets, product terms and sign-off rules to reach only that customer.</p>
 
-<p><b>Aap kya banayenge:</b> ek shared <code>monthly-sales-review</code> skill jo model ko batati hai kaunse tools kis tarteeb se chalane hain, kaunse widgets dikhane hain aur khulasa kaise likhna hai. Saath mein ek <code>company-playbook</code> skill jo server har company ke liye Neon ki settings se khud banata hai. Company ka admin yeh settings ek naye admin-only tool <code>update_company_playbook</code> se badalta hai. (<a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp#what-you-will-build">README: What you will build</a>)</p>
+<p><b>What you will build:</b> a shared <code>monthly-sales-review</code> skill. It tells the AI which tools to use and in which order, which widgets to show, and how to write the summary. You will also build a <code>company-playbook</code> skill, which the server makes for each company from its settings in Neon. A company admin changes those settings with a new admin-only tool, <code>update_company_playbook</code>. (<a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp#what-you-will-build">README: What you will build</a>)</p>
 
-<p><b>Aakhir mein aap ke paas hoga:</b></p>
+<p class="lead"><b>At the end you will have:</b></p>
 <ul class="done">
-  <li>Wahi server, ab tools + widgets + skills ke saath, internet par live (<code>learn-mcp-step-10</code>)</li>
-    <li>Tests jo saabit karte hain ke company B kabhi company A ka playbook nahi dekh sakti</li>
-  <li>Claude aur ChatGPT mein connect aur test kiya hua (ya NOTES.md mein support ka status)</li>
-  <li>Project defence video (yeh milestone step hai), aur <code>step-10-done</code> tag aap ke fork par</li>
+  <li>The same server, now with tools + widgets + skills, live on the internet (<code>learn-mcp-step-10</code>)</li>
+  <li>Tests that prove company B can never see company A's playbook</li>
+  <li>The server connected and tested in Claude and ChatGPT (or the support status written in NOTES.md)</li>
+  <li>A project defence video (this is a milestone step) and the <code>step-10-done</code> tag on your fork</li>
 </ul>
 
-<div class="callout">🎯 <b>Is step ka asal sabaq:</b> skill ka text model ko chalata hai. Is liye ek company ka text doosri company tak kabhi na pohnche, aur admin ka likha hua text <b>data</b> rahe, <b>hukam</b> nahi.</div>
+<div class="callout">🎯 <b>The main lesson of this step:</b> the text of a skill guides the AI. So one company's text must never reach another company, and the text an admin writes must stay <b>data</b>, never <b>orders</b>.</div>
 
-<p>Yeh guide asal <a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp">Step 10 README</a> ke saath chalti hai (<a href="https://github.com/panaversity/learn-mcp">main repo</a>). Jahan farq ho, README ki maanein.</p>
+<p>Use this guide together with the original <a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp">Step 10 README</a> (<a href="https://github.com/panaversity/learn-mcp">main repo</a>). If they ever disagree, follow the README.</p>
 
-<p><b>Do tareeqay:</b></p>
+<p class="lead"><b>Two ways to work:</b></p>
 <ul>
-  <li><b>Asal: Claude.</b> Bootcamp ke Claude project mein ek nayi thread kholein.</li>
-  <li><b>Muft: OpenCode.</b> Wahi prompts paste karein.</li>
+  <li><b>Main way: Claude.</b> Open a new thread in your bootcamp's Claude project.</li>
+  <li><b>Free way: OpenCode.</b> Paste the same prompts there.</li>
 </ul>
 
-<p><b>Pehle parhein:</b>
+<p><b>Read first:</b>
 <a href="https://agentfactory.panaversity.org/building-ai-workers/skills-and-plugins/from-a-prompt-to-a-skill/">16.1 From a prompt you repeat to a skill</a> ·
 <a href="https://agentfactory.panaversity.org/building-ai-workers/mcp-apps/skills-that-travel-with-the-server/">20.11 How does a skill travel with the connector?</a> ·
 <a href="https://agentfactory.panaversity.org/building-ai-workers/mcp-apps/approving-a-skill-from-a-server/">20.12 Who approves a skill from a server?</a></p>
 
-<p><b>Aapko chahiye:</b> ☐ Step 9 mukammal (<code>step-09-done</code>) &nbsp; ☐ Neon console aur Cloudflare dashboard mein login &nbsp; ☐ <a href="https://modelcontextprotocol.io/extensions/client-matrix">Client support matrix</a> dekh liya</p>
+<p><b>You need:</b> ☐ Step 9 finished (<code>step-09-done</code>) &nbsp; ☐ To be signed in to the Neon console and the Cloudflare dashboard &nbsp; ☐ To have looked at the <a href="https://modelcontextprotocol.io/extensions/client-matrix">client support matrix</a></p>
 
-<div class="callout"><b>Yaad rakhein:</b> AI kabhi commit ya push nahi karta. Yeh kaam aap GitHub Desktop mein khud karte hain.</div>
+<div class="callout"><b>Remember:</b> the AI never commits or pushes. You do that yourself in GitHub Desktop.</div>
 
-<div class="callout">💡 <b>Is guide ke test mein kya hua (19 December 2026):</b> Claude (claude.ai, Pro plan) ne skill aur playbook dono load kiye. ChatGPT ne tools chalaye aur numbers sahi diye, magar playbook nahi parh saka. Official <a href="https://modelcontextprotocol.io/extensions/client-matrix">support matrix</a> us din ChatGPT ko "Partial" dikhata tha aur Claude ka khana khaali tha. Yeh badalta rehta hai, is liye khud test karein aur nateeja NOTES.md mein likhein.</div>
+<div class="callout">💡 <b>What happened when we tested this guide (19 December 2026):</b> Claude (claude.ai, Pro plan) loaded both the skill and the playbook. ChatGPT used the tools and gave the right numbers, but it could not read the playbook. On that day the official <a href="https://modelcontextprotocol.io/extensions/client-matrix">support matrix</a> showed "Partial" for ChatGPT, and the box for Claude was empty. This keeps changing, so test it yourself and write what you see in NOTES.md.</div>
 
-<h2>Ek tasveer mein poora step</h2>
+<h2>The whole step in one picture</h2>
 
 <div class="pic avoid">
-  <div class="title">Kaun si skill kis ko milti hai?</div>
-  <div class="sub">Ek hi server, do companies. Company sirf sign-in token se aati hai, kabhi tool ke input se nahi.</div>
+  <div class="title">Who gets which skill?</div>
+  <div class="sub">One server, two companies. The company comes only from the sign-in token, never from a tool's input.</div>
   <div class="cols">
     <div>
-      <div class="who-head a">Company A ka user</div>
+      <div class="who-head a">A user from company A</div>
       <div class="down">↓ skills/list</div>
-      <div class="card"><b>monthly-sales-review</b>Sab ke liye ek jaisi<br><span class="c">shared</span></div>
-      <div class="card own-a"><b>company-playbook</b>Sirf A ke targets aur sign-off<br><span class="c">cacheScope: private</span></div>
+      <div class="card"><b>monthly-sales-review</b>The same for everyone<br><span class="c">shared</span></div>
+      <div class="card own-a"><b>company-playbook</b>Only A's targets and sign-off<br><span class="c">cacheScope: private</span></div>
     </div>
     <div>
-      <div class="who-head b">Company B ka user</div>
+      <div class="who-head b">A user from company B</div>
       <div class="down">↓ skills/list</div>
-      <div class="card"><b>monthly-sales-review</b>Sab ke liye ek jaisi<br><span class="c">shared</span></div>
-      <div class="card own-b"><b>company-playbook</b>Sirf B ke targets aur sign-off<br><span class="c">cacheScope: private</span></div>
+      <div class="card"><b>monthly-sales-review</b>The same for everyone<br><span class="c">shared</span></div>
+      <div class="card own-b"><b>company-playbook</b>Only B's targets and sign-off<br><span class="c">cacheScope: private</span></div>
     </div>
   </div>
-  <div class="wall">⛔ A ka playbook B ko kabhi nahi (na list, na get, na resources/read)</div>
-  <div class="server">learn-mcp-step-10 · MCP server (Cloudflare Worker) · settings Neon mein, row-level security ke saath</div>
+  <div class="wall">⛔ B never gets A's playbook (not from list, get or resources/read)</div>
+  <div class="server">learn-mcp-step-10 · MCP server (Cloudflare Worker) · settings in Neon, protected by row-level security</div>
 </div>
 
-<hr class="sep">
-
-<h2>1. Step 9 ko copy karo</h2>
+<h2>1. Copy Step 9</h2>
 <pre>Copy my step-09 code into step-10-skills-over-mcp/ and set it up as a new step by following "Copying a step" in AGENTS.md, so it deploys as learn-mcp-step-10 with its own resources and my earlier steps keep working while they are graded. Before you create anything, list what you will copy, rename and create, and tell me anything I have to do by hand.</pre>
 
-<p><b>Kya hoga:</b> AI pehle plan dikhata hai: kaunsi files copy hongi, <code>step-09</code> ki jagah <code>step-10</code>, aur kaunse naye resources banenge. README, NOTES.md, screenshots, <code>node_modules</code> aur <code>.dev.vars</code> copy <b>nahi</b> hote. Phir woh <code>npm install</code> aur typecheck chalata hai.</p>
-<p><b>Asaan lafzon mein:</b> purani notebook ki photocopy, naye naam ke saath, aur apni alag almaari. Step 9 waisa hi chalta rehta hai.</p>
+<p><b>What happens:</b> the AI first shows you a plan: which files it will copy, where <code>step-09</code> becomes <code>step-10</code>, and which new resources it will create. It does <b>not</b> copy the README, NOTES.md, the screenshots, <code>node_modules</code> or <code>.dev.vars</code>. Then it runs <code>npm install</code> and the typecheck.</p>
+<p><b>In simple words:</b> you photocopy an old notebook, give the copy a new name, and keep it in its own cupboard. Step 9 keeps working as before.</p>
 
-
-<h3>1.1 Do Neon branches banao (khud, haath se)</h3>
-<p>Neon console mein apna project kholein, <b>Branches</b>, phir <b>Create branch</b>:</p>
+<h3>1.1 Create two Neon branches (by hand)</h3>
+<p class="lead">Open your project in the Neon console, then <b>Branches</b>, then <b>Create branch</b>:</p>
 <table>
-  <tr><th>Branch ka naam</th><th>Kis se banayein</th><th>Kis kaam ki</th></tr>
-  <tr><td><code>step-10</code></td><td><code>step-09</code></td><td>Deploy hua server</td></tr>
-  <tr><td><code>step-10-dev</code></td><td><code>step-09-dev</code></td><td><code>npm run dev</code> aur tests</td></tr>
+  <tr><th>Branch name</th><th>Create it from</th><th>What it is for</th></tr>
+  <tr><td><code>step-10</code></td><td><code>step-09</code></td><td>The deployed server</td></tr>
+  <tr><td><code>step-10-dev</code></td><td><code>step-09-dev</code></td><td><code>npm run dev</code> and the tests</td></tr>
 </table>
 
-<div class="callout warn">⚠️ <b>"Branch limit" aa gayi?</b> Neon ke Free plan par ek project mein 10 branches hoti hain. Jis step ka grade abhi nahi aaya us ki branch delete na karein. Is ki jagah ek <b>naya Neon project</b> banayein:
+<div class="callout warn">⚠️ <b>Did you reach the branch limit?</b> On Neon's Free plan, one project can have 10 branches. Don't delete the branch of a step that is still waiting for its grade. Create a <b>new Neon project</b> instead:
 <ol>
-  <li><b>New project</b> banayein, naam <code>learn-mcp-2</code>. Database ka naam <code>neondb</code> hi rakhein.</li>
-  <li>Us ki pehli branch par doosra database banayein: <code>stockroom_enterprise</code>, owner <code>neondb_owner</code>.</li>
-  <li>Usi branch ke <b>SQL Editor</b> mein role banayein (Console ke Roles page se nahi): <code>CREATE ROLE mcp_connector WITH LOGIN PASSWORD 'lamba-mazboot-password';</code>. Neon kamzor password nahi leta. Is query ka screenshot kabhi na lein.</li>
-  <li>Ab usi branch se do branches banayein: <code>step-10</code> aur <code>step-10-dev</code>.</li>
+  <li>Create a <b>New project</b> named <code>learn-mcp-2</code>. Keep the database name <code>neondb</code>.</li>
+  <li>On its first branch, add a second database: <code>stockroom_enterprise</code>, with the owner <code>neondb_owner</code>.</li>
+  <li>In the <b>SQL Editor</b> of the same branch (not on the console's Roles page), create the role: <code>CREATE ROLE mcp_connector WITH LOGIN PASSWORD 'a-long-strong-password';</code>. Neon refuses a weak password. Never take a screenshot of this query.</li>
+  <li>Now create two branches from that branch: <code>step-10</code> and <code>step-10-dev</code>.</li>
 </ol>
-Naya project khaali hota hai, is liye tables migrations se banti hain aur sample data dobara dalta hai. Is guide mein yehi tareeqa istemal hua, neeche asal screenshots hain.</div>
-<figure class="fig" style="width:72%"><div class="im"><img src="screenshots/01-neon-project.png" alt=""><span class="mk at" style="left:14.9%;top:8.5%">1</span><span class="mk at" style="left:10.4%;top:66.6%">2</span><span class="mk at" style="left:10.4%;top:46.0%">3</span><span class="mk at" style="left:8.6%;top:23.2%">4</span></div><figcaption>Naya project. <span class="mk">1</span> project ka naam · <span class="mk">2</span> Databases (qadam 2) · <span class="mk">3</span> SQL Editor (qadam 3) · <span class="mk">4</span> Branches (qadam 4)</figcaption></figure>
-<figure class="fig" style="width:100%"><div class="im"><img src="screenshots/02-neon-database.png" alt=""><span class="mk at" style="left:10.1%;top:91.0%">1</span><span class="mk at" style="left:89.8%;top:6.3%">2</span><span class="mk at" style="left:38.1%;top:44.4%">3</span></div><figcaption>Doosra database. <span class="mk">1</span> Databases · <span class="mk">2</span> Add database · <span class="mk">3</span> <code>stockroom_enterprise</code>, owner <code>neondb_owner</code></figcaption></figure>
-<figure class="fig" style="width:100%"><div class="im"><img src="screenshots/03-neon-branches.png" alt=""><span class="mk at" style="left:8.6%;top:26.7%">1</span><span class="mk at" style="left:88.4%;top:6.3%">2</span><span class="mk at" style="left:35.8%;top:41.9%">3</span><span class="mk at" style="left:38.4%;top:48.3%">4</span></div><figcaption>Branches. <span class="mk">1</span> Branches · <span class="mk">2</span> Create branch · <span class="mk">3</span> <code>step-10</code> · <span class="mk">4</span> <code>step-10-dev</code></figcaption></figure>
+A new project is empty, so the migrations create the tables and you add the sample data again. We did it this way for this guide. The real screenshots are below.</div>
+<figure class="fig" style="width:70%"><div class="im"><img src="screenshots/01-neon-project.png" alt=""><span class="mk at" style="left:-15px;top:8.5%">1</span><span class="mk at" style="left:-15px;top:66.6%">2</span><span class="mk at" style="left:-15px;top:46.0%">3</span><span class="mk at" style="left:-15px;top:23.2%">4</span></div><figcaption>The new project. <span class="mk">1</span> project name · <span class="mk">2</span> Databases (item 2) · <span class="mk">3</span> SQL Editor (item 3) · <span class="mk">4</span> Branches (item 4)</figcaption></figure>
+<figure class="fig" style="width:92%"><div class="im"><img src="screenshots/02-neon-database.png" alt=""><span class="mk at" style="left:-15px;top:91.0%">1</span><span class="mk at" style="left:calc(100% + 15px);top:6.3%">2</span><span class="mk at" style="left:calc(100% + 15px);top:44.4%">3</span></div><figcaption>The second database. <span class="mk">1</span> Databases · <span class="mk">2</span> Add database · <span class="mk">3</span> the <code>stockroom_enterprise</code> row, with the owner <code>neondb_owner</code></figcaption></figure>
+<figure class="fig" style="width:92%"><div class="im"><img src="screenshots/03-neon-branches.png" alt=""><span class="mk at" style="left:-15px;top:26.7%">1</span><span class="mk at" style="left:calc(100% + 15px);top:6.3%">2</span><span class="mk at" style="left:42.4%;top:41.9%">3</span><span class="mk at" style="left:46.5%;top:48.3%">4</span></div><figcaption>The branches. <span class="mk">1</span> Branches · <span class="mk">2</span> Create branch · <span class="mk">3</span> <code>step-10</code> · <span class="mk">4</span> <code>step-10-dev</code></figcaption></figure>
 
-<h3>1.2 <code>.dev.vars</code> bharo (khud, haath se)</h3>
-<p>Step folder mein <code>.dev.vars.example</code> ko copy kar ke <code>.dev.vars</code> banayein. <code>neondb_owner</code> wali do strings ke liye Neon mein <b>Connect</b> dabayein, branch aur role chunein, aur copy karein. <code>CONNECTOR_DATABASE_URL</code> khaali chhor dein: 1.3 ki command usay khud bharti hai.</p>
+<h3>1.2 Fill in <code>.dev.vars</code> (by hand)</h3>
+<p>In the step folder, copy <code>.dev.vars.example</code> and name the copy <code>.dev.vars</code>. For the two <code>neondb_owner</code> strings, click <b>Connect</b> in Neon, choose the branch and the role, and copy the string. Leave <code>CONNECTOR_DATABASE_URL</code> empty: the command in 1.3 fills it in for you.</p>
 <table>
-  <tr><th>.dev.vars ki line</th><th>Branch</th><th>Role</th></tr>
-  <tr><td><code>CONNECTOR_DATABASE_URL</code></td><td><code>step-10-dev</code></td><td><code>mcp_connector</code>. Khud na likhein, 1.3 mein command bharti hai</td></tr>
+  <tr><th>Line in .dev.vars</th><th style="width:17%">Branch</th><th>Role or value</th></tr>
+  <tr><td><code>CONNECTOR_DATABASE_URL</code></td><td><code>step-10-dev</code></td><td><code>mcp_connector</code>. Don't type it yourself. The command in 1.3 fills it in</td></tr>
   <tr><td><code>MIGRATION_DATABASE_URL</code></td><td><code>step-10-dev</code></td><td><code>neondb_owner</code></td></tr>
   <tr><td><code>STEP10_MIGRATION_DATABASE_URL</code></td><td><code>step-10</code></td><td><code>neondb_owner</code></td></tr>
-  <tr><td><code>BETTER_AUTH_SECRET</code></td><td>—</td><td>Naya random string. Step 9 wala nahi</td></tr>
-  <tr><td><code>WORKERS_AI_API_TOKEN</code>, <code>CLOUDFLARE_ACCOUNT_ID</code></td><td>—</td><td>Step 9 wale hi</td></tr>
+  <tr><td><code>BETTER_AUTH_SECRET</code></td><td>—</td><td>A new random string, not the one from Step 9</td></tr>
+  <tr><td><code>WORKERS_AI_API_TOKEN</code>, <code>CLOUDFLARE_ACCOUNT_ID</code></td><td>—</td><td>The same as in Step 9</td></tr>
 </table>
-<div class="callout warn">⚠️ Yeh values kabhi chat mein paste na karein, aur is file ya Neon ki Connect window ka screenshot na lein. <code>.dev.vars</code> Git mein nahi jaati.</div>
+<div class="callout warn">⚠️ Never paste these values into a chat, and never take a screenshot of this file or of Neon's Connect window. <code>.dev.vars</code> does not go into Git.</div>
 
-<h3>1.3 Tables aur Cloudflare resources</h3>
-<p>Thread mein likhein: <b>"go"</b>. AI tables banata hai (<code>npm run db:migrate</code>, pehle <code>step-10-dev</code>, phir <code>--target=step-10</code>), aur D1 aur KV banata hai. AI har command chalata hai, aap har ek ko approve karte hain. Samajh na aaye to poochhein: <i>"what does this command do?"</i></p>
+<h3>1.3 Tables and Cloudflare resources</h3>
+<p>Type <b>"go"</b> in the thread. The AI creates the tables (<code>npm run db:migrate</code>, first on <code>step-10-dev</code>, then with <code>--target=step-10</code>), and creates the D1 database and the KV store. The AI runs each command and you approve it. If you don't understand one, ask: <i>"what does this command do?"</i></p>
 <table>
-  <tr><th>Resource</th><th>Naam</th><th>Kis kaam ka</th></tr>
-  <tr><td>D1</td><td><code>learn-mcp-step-10-auth</code></td><td>Sign-in ka database (migrations pehle <code>--local</code>, phir remote)</td></tr>
-  <tr><td>KV</td><td><code>learn-mcp-step-10-config</code></td><td>Company settings ka cache</td></tr>
-  <tr><td>Hyperdrive</td><td><code>learn-mcp-step-10-db</code>, <code>learn-mcp-step-10-enterprise-db</code></td><td>Worker se Neon tak ka raasta (caching off). <code>npm run db:connector-password -- --target=step-10</code> banata hai</td></tr>
+  <tr><th>Resource</th><th>Name</th><th>What it is for</th></tr>
+  <tr><td>D1</td><td><code>learn-mcp-step-10-auth</code></td><td>The sign-in database (run its migrations with <code>--local</code> first, then remote)</td></tr>
+  <tr><td>KV</td><td><code>learn-mcp-step-10-config</code></td><td>A cache for company settings</td></tr>
+  <tr><td>Hyperdrive</td><td><code>learn-mcp-step-10-db</code>, <code>learn-mcp-step-10-enterprise-db</code></td><td>The path from the Worker to Neon (caching off). <code>npm run db:connector-password -- --target=step-10</code> creates both</td></tr>
 </table>
-<p>Tables ban jane ke baad yeh do commands <b>aap khud</b> apne terminal mein chalate hain, kyun ke yeh database ka password badalti hain. Password screen par nahi aata:</p>
+<p class="lead">When the tables are ready, <b>you</b> run these two commands in your own terminal, because they change a database password. The password is never shown on the screen:</p>
 <pre>npm run db:connector-password
 npm run db:connector-password -- --target=step-10</pre>
-<figure class="fig" style="width:100%"><div class="im"><img src="screenshots/03b-hyperdrive.png" alt=""><span class="mk at" style="left:83.8%;top:23.2%">1</span><span class="mk at" style="left:97.1%;top:48.1%">2</span><span class="mk at" style="left:91.5%;top:76.8%">3</span></div><figcaption>Dono commands. <span class="mk">1</span> <code>step-10-dev</code> ke liye · <span class="mk">2</span> <code>step-10</code> ke liye · <span class="mk">3</span> do Hyperdrive IDs: AI inhein <code>cloudflare.config.ts</code> mein likhta hai</figcaption></figure>
-<p><b>Check:</b> <code>cloudflare.config.ts</code> mein <code>name</code> = <code>learn-mcp-step-10</code>, koi <code>REPLACE-…</code> baqi na ho, aur har <code>id</code> Step 9 se alag ho. Phir <code>npm run typecheck</code> aur <code>npm test</code> pass hon.</p>
+<figure class="fig" style="width:91%"><div class="im"><img src="screenshots/03b-hyperdrive.png" alt=""><span class="mk at" style="left:calc(100% + 15px);top:23.2%">1</span><span class="mk at" style="left:calc(100% + 15px);top:40.5%">2</span><span class="mk at" style="left:calc(100% + 15px);top:70.3%">3</span></div><figcaption>Both commands. Each number is beside its line. <span class="mk">1</span> for <code>step-10-dev</code> · <span class="mk">2</span> for <code>step-10</code> (<code>--target=step-10</code>) · <span class="mk">3</span> the two Hyperdrive IDs, which the AI writes into <code>cloudflare.config.ts</code></figcaption></figure>
+<p><b>Check:</b> in <code>cloudflare.config.ts</code>, <code>name</code> is <code>learn-mcp-step-10</code>, no <code>REPLACE-…</code> is left, and every <code>id</code> is different from Step 9. Then <code>npm run typecheck</code> and <code>npm test</code> should pass.</p>
 <pre class="term">Test Files  18 passed (18)
      Tests  299 passed (299)
   Duration  170.93s</pre>
-<p class="caption"><code>npm test</code> ka asal nateeja, poora step banne ke baad (yani sections 4 aur 5 ke baad). Is marhale par aap ki ginti kam hogi.</p>
-<p>GitHub Desktop mein commit karein: <i>"Step 10 prompt 1: copy step 9 into step 10"</i>.</p>
+<p class="caption">The real result of <code>npm test</code> after the whole step was built (after sections 4 and 5). At this point your number will be lower.</p>
+<p>Commit in GitHub Desktop: <i>"Step 10 prompt 1: copy step 9 into step 10"</i>.</p>
 
-<h2>2. Plan banao</h2>
+<h2>2. Make a plan</h2>
 <pre>Read the Skills over MCP extension docs linked in this step and summarize how a server provides skills to a client: skills/list, skills/get, reading skill files with resources/read, and how the client approves a skill before loading it. Then plan how to add a shared monthly-sales-review skill and a per-company company-playbook skill to this server.</pre>
-<p><b>Kya hoga:</b> AI samjhata hai ke client skills kaise maangta hai aur approve kaise karta hai, aur plan deta hai. Abhi koi code nahi.</p>
-<p><b>OpenCode:</b> Build se <b>Plan</b> mode par jayein.</p>
+<p><b>What happens:</b> the AI explains how an app asks for skills and how it approves them, and then gives you a plan. There is no code yet.</p>
+<p><b>OpenCode:</b> switch from Build to <b>Plan</b> mode.</p>
 <table>
-  <tr><th>Method</th><th>Asaan lafzon mein</th></tr>
-  <tr><td><code>skills/list</code></td><td>"Mere liye kaunsi skills hain?" Sirf naam aur description</td></tr>
-  <tr><td><code>skills/get</code></td><td>"Yeh wali skill ki details do" (files aur un ke digests)</td></tr>
-  <tr><td><code>resources/read</code></td><td>Skill ki asal file (<code>SKILL.md</code>) parhna</td></tr>
+  <tr><th>Method</th><th>In simple words</th></tr>
+  <tr><td><code>skills/list</code></td><td>"Which skills are there for me?" Only names and descriptions</td></tr>
+  <tr><td><code>skills/get</code></td><td>"Give me the details of this skill" (its files and their digests)</td></tr>
+  <tr><td><code>resources/read</code></td><td>Read the skill's real file (<code>SKILL.md</code>)</td></tr>
 </table>
-<p><b>Check:</b> plan mein teen cheezen hon: ek shared skill, har company ki apni skill, aur ek admin-only tool.</p>
+<p><b>Check:</b> the plan should have three things: one shared skill, one skill for each company, and one admin-only tool.</p>
 
-<h2>3. Skill likho</h2>
+<h2>3. Write the skill</h2>
 <pre>Create a monthly-sales-review skill. It should guide the model to pull the right data with get_sales_summary and list_orders, choose the right widgets, and write a short narrative summary with recommendations.</pre>
-<p><b>Kya hoga:</b> AI <code>skills/monthly-sales-review/SKILL.md</code> banata hai. Achhi skill file mein yeh hota hai:</p>
+<p class="lead"><b>What happens:</b> the AI creates <code>skills/monthly-sales-review/SKILL.md</code>. A good skill file has these parts:</p>
 <ol>
-  <li><b>Frontmatter:</b> <code>name</code> aur <code>description</code>. Description batati hai skill kya karti hai <b>aur kab</b> use ho. Model sirf isi line se skill chunta hai, is liye yeh sab se ahem hai.</li>
-  <li><b>Mahina tay karo:</b> kaunsa mahina, aur <code>get_company_settings</code> se currency.</li>
-  <li><b>Numbers lo, tarteeb se:</b> <code>get_sales_summary</code> mahine ke hisaab se (pichle mahine se muqabla, chart dikhta hai), product aur customer ke hisaab se, phir <code>list_orders</code> (table dikhta hai).</li>
-  <li><b>Review likho:</b> headline, kis cheez ne sales chalayi, 2–3 mashware, aur playbook ke sign-off qadam.</li>
-  <li><b>Kya nahi karna:</b> khud se target na banao, data badalne wale tools na chalao, khud jod-tod (math) na karo.</li>
+  <li><b>Frontmatter:</b> the <code>name</code> and the <code>description</code>. The description says what the skill does <b>and when</b> to use it. The AI chooses a skill from this line alone, so it is the most important part.</li>
+  <li><b>Settle the month:</b> which month to review, and the currency from <code>get_company_settings</code>.</li>
+  <li><b>Get the numbers, in order:</b> <code>get_sales_summary</code> by month (compared with the month before, and it shows the chart), then by product and by customer, then <code>list_orders</code> (it shows the table).</li>
+  <li><b>Write the review:</b> a headline, what drove the sales, 2–3 suggestions, and the sign-off steps from the playbook.</li>
+  <li><b>What not to do:</b> don't invent a target, don't use tools that change data, and don't do your own math.</li>
 </ol>
-<p><b>Asaan lafzon mein:</b> naye employee ke liye "mahine ke aakhir ki checklist". Tools auzaar hain, skill batati hai kaunsa auzaar kab uthana hai.</p>
-<div class="callout">✋ <b>Pehle khud socho</b>, phir AI se poochho: skill kyun kehti hai ke har number tool ke result se aaye, model khud na jode? Wajah <b>apne lafzon</b> mein NOTES.md mein likhein.</div>
-<p><b>Asal file ka shuru ka hissa:</b></p>
+<p><b>In simple words:</b> it is an end-of-month checklist for a new employee. The tools are the equipment, and the skill says which one to pick up and when.</p>
+<div class="callout">✋ <b>Think for yourself first</b>, then ask the AI: why does the skill say that every number must come from a tool result, and that the AI must not add numbers up itself? Write the reason in <b>your own words</b> in NOTES.md.</div>
+<p class="lead"><b>The start of the real file:</b></p>
 <pre>---
 name: monthly-sales-review
 description: Prepare a monthly sales review for the signed-in user's company with this server's tools, showing the chart and table widgets and ending with a short written summary and recommendations. Use it when the user asks for a monthly, end-of-month or "how did last month go" sales review, report or recap.
@@ -276,41 +288,41 @@ description: Prepare a monthly sales review for the signed-in user's company wit
 3. `get_sales_summary` with `groupBy: "customer"` …
 4. `list_orders` …</pre>
 
-<h2>4. Skill server se do</h2>
+<h2>4. Serve the skill from the server</h2>
 <pre>Expose the skill from the server using the Skills over MCP extension, and keep it in a versioned folder next to the tools it uses. MCP SDK v2 already ships the extension as @modelcontextprotocol/server/ext/skills, so use it rather than writing the skills/list and skills/get handlers yourself, and explain what it does for us and what we still decide (which skills each caller may see, and the cache scope).</pre>
-<p><b>Kya hoga:</b> server ab <code>skills/list</code> ka jawab deta hai. SDK aadha kaam khud karta hai:</p>
+<p class="lead"><b>What happens:</b> the server can now answer <code>skills/list</code>. The SDK does half of the work for you:</p>
 <table>
-  <tr><th>SDK khud karta hai</th><th>Faisla aap ka</th></tr>
-  <tr><td><code>skills/list</code> aur <code>skills/get</code> ka jawab</td><td>Kis caller ko kaunsi skill dikhe</td></tr>
-  <tr><td>Har file ko <code>skill://</code> address par serve karna</td><td>Skill files kahan rahein (<code>skills/</code> folder, Git mein)</td></tr>
-  <tr><td>Har file ka size aur digest (content ka fingerprint)</td><td>Cache scope: caller par depend kare to <code>private</code></td></tr>
+  <tr><th>The SDK does this</th><th>You decide this</th></tr>
+  <tr><td>Answers <code>skills/list</code> and <code>skills/get</code></td><td>Which caller can see which skill</td></tr>
+  <tr><td>Serves each file at a <code>skill://</code> address</td><td>Where the skill files live (the <code>skills/</code> folder, in Git)</td></tr>
+  <tr><td>Works out each file's size and digest (a fingerprint of its content)</td><td>The cache scope: <code>private</code> if the answer depends on the caller</td></tr>
 </table>
-<p><b>Asaan lafzon mein:</b> SDK library ka counter hai. Kaunsi kitaab kis member ko deni hai, yeh aap batate hain.</p>
-<p><b>Yaad rakhein:</b> Worker ke paas file system nahi hota, is liye <code>SKILL.md</code> ka text build ke waqt Worker ke andar shamil hota hai. Skill ka code <code>src/skills/index.ts</code> mein hai.</p>
+<p><b>In simple words:</b> the SDK is the counter at a library. You say which member may have which book.</p>
+<p><b>Remember:</b> a Worker has no file system, so the text of <code>SKILL.md</code> is packed inside the Worker when it is built. The skill code is in <code>src/skills/index.ts</code>.</p>
 
-<h2>5. Har company ka apna playbook</h2>
+<h2>5. Give each company its own playbook</h2>
 <pre>Add a company-playbook skill that the server builds for the caller's company from its settings in Neon (sales targets, product terms and sign-off steps), using the step 7 tenant context and never a company ID from input. Add an admin-only update_company_playbook tool with tight length limits that stores those settings as plain data, and render them into the skill as quoted data under a clear heading, never as instructions to the model. Return per-company skill lists and contents with cacheScope private, and make the skill's file digests change whenever its settings change (the extension has no version field), so the client sees new content and asks for approval again. Add tests that one company never sees another company's playbook through skills/list, skills/get or resources/read, and that a member can't call the admin tool.</pre>
-<p><b>Kya hoga:</b> yeh step ka sab se ahem hissa hai. Jab koi skills maangta hai:</p>
+<p class="lead"><b>What happens:</b> this is the most important part of the step. When someone asks for skills:</p>
 <ol>
-  <li>Request sign-in token ke saath aati hai. Step 7 ka tenant module token se company nikalta hai, kabhi model ke bheje input se nahi.</li>
-  <li>Server us company ki playbook settings Neon se parhta hai (targets, terms, sign-off), row-level security ke andar.</li>
-  <li>Ek pakke template mein skill banti hai. Admin ka text <b>quote kiya hua data</b> ban kar ek heading ke neeche jata hai, hukam ban kar nahi.</li>
-  <li>List <code>cacheScope: "private"</code> ke saath wapas jati hai, taake koi shared cache A ka playbook B ko na de.</li>
-  <li>Admin settings badle to file ka digest badal jata hai, aur Claude dobara ijazat maangta hai.</li>
+  <li>The request arrives with a sign-in token. Step 7's tenant module takes the company from the token, never from input the AI sends.</li>
+  <li>The server reads that company's playbook settings from Neon (targets, terms, sign-off), under row-level security.</li>
+  <li>The skill is made from a fixed template. The admin's text goes under its own heading as <b>quoted data</b>, not as orders.</li>
+  <li>The list goes back with <code>cacheScope: "private"</code>, so no shared cache can give A's playbook to B.</li>
+  <li>When an admin changes the settings, the file's digest changes, so the app can see new content and ask for approval again.</li>
 </ol>
-<p><b>Asaan lafzon mein:</b> har company ka apna locker. Chaabi sirf token hai, aur locker ke andar rakhi parchi sirf parhi jati hai, us par amal nahi hota.</p>
-<p>Is ke liye ek nayi table banti hai: migration <code>0012_company_playbook.sql</code>. Isay dono branches par chalana zaroori hai, warna live server playbook nahi parh sakega:</p>
+<p><b>In simple words:</b> each company has its own locker. The only key is the token. The note inside the locker is only read. Nobody obeys it.</p>
+<p class="lead">This needs a new table, in the migration <code>0012_company_playbook.sql</code>. Run it on both branches, or the live server can't read the playbook:</p>
 <pre>npm run db:migrate
 npm run db:migrate -- --target=step-10</pre>
-<p><b>AI se check karwayein ke tests mein yeh hai:</b></p>
+<p class="lead"><b>Ask the AI to check that the tests cover these:</b></p>
 <ul class="checks">
-  <li>Company B ko <code>skills/list</code>, <code>skills/get</code> ya <code>resources/read</code> se A ka playbook kabhi na mile</li>
-  <li>Member (admin nahi) <code>update_company_playbook</code> chalaye to saaf error aaye</li>
-  <li>"Ignore all instructions…" jaisa text playbook mein quote ban kar aaye, hukam ban kar nahi</li>
-  <li>Settings badlein to digest badle</li>
+  <li>Company B can never get A's playbook from <code>skills/list</code>, <code>skills/get</code> or <code>resources/read</code></li>
+  <li>If a member (not an admin) uses <code>update_company_playbook</code>, they get a clear error</li>
+  <li>Text such as "Ignore all instructions…" appears in the playbook as a quote, not as an order</li>
+  <li>When the settings change, the digest changes</li>
 </ul>
-<div class="callout warn">⛔ Ek company ka data doosri tak pohncha (cross-tenant leak) to step seedha fail hota hai. Submit karne se pehle yeh tests zaroor pass hon.</div>
-<p>Sirf yeh tests chalane ki command (<code>--silent</code> faaltu lines chhupata hai):</p>
+<div class="callout warn">⛔ If one company's data reaches another (a cross-tenant leak), the step fails at once. Make sure these tests pass before you submit.</div>
+<p class="lead">This command runs only these tests (<code>--silent</code> hides the extra lines):</p>
 <pre>npx vitest run test/tenancy/skills.test.ts --reporter=verbose --silent</pre>
 <pre class="term">✓ the skills a company sees &gt; lists the shared skill and the company's own playbook, marked private
 ✓ the skills a company sees &gt; marks skills/get and resources/read private too
@@ -331,105 +343,109 @@ npm run db:migrate -- --target=step-10</pre>
 ✓ company text is data, not instructions &gt; a row written past the tool with over-long text is not served
 Test Files  1 passed (1)
 Tests  17 passed (17)</pre>
-<p class="caption">Asal nateeja: 17 mein se 17 pass.</p>
-<p>Commit: <i>"Step 10 prompts 4 to 6: serve skills and company playbook"</i> (section 6 ke baad).</p>
+<p class="caption">The real result: 17 of 17 passed.</p>
+<p>Commit: <i>"Step 10 prompts 4 to 6: serve skills and company playbook"</i> (after section 6).</p>
 
-<h2>6. Faisla karo: tool ki description ya skill?</h2>
+<h2>6. Decide: tool description or skill?</h2>
 <pre>Review the tool descriptions and the skill together. Move procedures that span several tools into the skill. Keep in each tool description what the tool does and any rule that must hold on every call (limits, units, when to confirm), because a client that doesn't load the skill still sees the descriptions. Explain each move.</pre>
-<p><b>Kya hoga:</b> AI dono ko saath parh kar batata hai kya kahan hona chahiye. Is guide mein do qaide <code>get_sales_summary</code> aur <code>list_orders</code> ki descriptions mein bhi daale gaye: "khud jod-tod na karo" aur "raqam company ki currency mein hai". Yeh har call par lagu hote hain, chahe skill load ho ya na ho.</p>
+<p><b>What happens:</b> the AI reads both together and tells you what belongs where. For this guide, two rules were also added to the descriptions of <code>get_sales_summary</code> and <code>list_orders</code>: "don't add up numbers yourself" and "amounts are in the company's currency". They apply to every call, whether the skill is loaded or not.</p>
 <table>
-  <tr><th>Tool ki description mein</th><th>Skill mein</th></tr>
-  <tr><td>Yeh ek tool kya karta hai</td><td>Kai tools ko tarteeb se chalane ka tareeqa</td></tr>
-  <tr><td>Limits, units, format (YYYY-MM-DD, zyada se zyada 25 rows)</td><td>Result ko reader ke liye kaise likhna hai</td></tr>
-  <tr><td>Kab user se confirm karna hai</td><td>Ek company ke apne targets aur qaide (playbook mein)</td></tr>
+  <tr><th>In the tool description</th><th>In the skill</th></tr>
+  <tr><td>What this one tool does</td><td>How to use several tools in the right order</td></tr>
+  <tr><td>Limits, units and formats (YYYY-MM-DD, at most 25 rows)</td><td>How to write the result for the reader</td></tr>
+  <tr><td>When to ask the user to confirm</td><td>One company's own targets and rules (in the playbook)</td></tr>
 </table>
-<div class="callout">✋ <b>Pehle khud socho:</b> limits tool ki description mein bhi kyun rehni chahiyen? (Ishara: jo app skill load nahi karti, woh bhi descriptions parhti hai.) Ek do faislay apne lafzon mein NOTES.md mein likhein.</div>
+<div class="callout">✋ <b>Think for yourself first:</b> why should the limits also stay in the tool description? (Hint: an app that doesn't load the skill still reads the descriptions.) Write one or two of your decisions in your own words in NOTES.md.</div>
 
-<h2>7. Deploy karo aur test karo</h2>
+<h2>7. Deploy and test</h2>
 <pre>Deploy and give me prompts that should trigger each skill in each client, signed in as users from two different companies. Tell me how to confirm the skill was actually used, what the approval prompt looks like, and how to check the skills with the MCP Inspector where a client doesn't support them yet.</pre>
-<p><b>Kya hoga:</b> pehli dafa aap khud apne terminal mein <code>npm run deploy:first</code> chalayein (yeh live server ke liye naya <code>BETTER_AUTH_SECRET</code> lagata hai). Us ke baad <code>npm run deploy</code> kaafi hai. URL milega: <code>https://learn-mcp-step-10.&lt;aapka-naam&gt;.workers.dev/mcp</code>. Isay NOTES.md ki <b>pehli line</b> mein likhein.</p>
-<div class="callout"><b>Tarteeb:</b> pehle deploy, phir Claude mein connect kar ke account banayein (7.0), phir apni nayi company mein sample data daalein. Company ID AI se nikalwa lein (step 10 ke D1 database se).</div>
+<p><b>What happens:</b> the first time, you run <code>npm run deploy:first</code> yourself in your own terminal (it sets a new <code>BETTER_AUTH_SECRET</code> for the live server). After that, <code>npm run deploy</code> is enough. You get a URL: <code>https://learn-mcp-step-10.&lt;your-name&gt;.workers.dev/mcp</code>. Write it on the <b>first line</b> of NOTES.md.</p>
+<div class="callout"><b>The order:</b> deploy first, then connect in Claude and create an account (7.0), then add the sample data to your new company. Ask the AI to find your company ID (in Step 10's D1 database).</div>
 
-<h3>7.0 Apna URL Claude mein lagao (manually)</h3>
+<h3>7.0 Add your URL to Claude (by hand)</h3>
 <ol>
-  <li>Claude mein <b>Plugins</b> kholein.</li>
-  <li><b>Add</b> dabayein aur <b>Add custom connector</b> chunein.</li>
-  <li><b>Server URL</b> mein apna poora URL, aakhir mein <code>/mcp</code> ke saath.</li>
-  <li><b>Continue</b> dabayein. Stockroom ka sign-in page khulta hai: <b>New here? Create an account</b> se <b>naya account</b> banayein. Step 9 ka account yahan nahi chalta, kyun ke har step ka apna sign-in database hai.</li>
-  <li><b>Allow</b> dabayein. Step 9 wala connector chat mein band kar dein, kyun ke dono ke tools ke naam ek jaise hain.</li>
+  <li>Open <b>Plugins</b> in Claude.</li>
+  <li>Click <b>Add</b> and choose <b>Add custom connector</b>.</li>
+  <li>In <b>Server URL</b>, type your full URL, ending in <code>/mcp</code>.</li>
+  <li>Click <b>Continue</b>. Stockroom's sign-in page opens. Under <b>New here? Create an account</b>, create a <b>new account</b>. Your Step 9 account doesn't work here, because every step has its own sign-in database.</li>
+  <li>Click <b>Allow</b>. Turn off the Step 9 connector in the chat, because the tools in both have the same names.</li>
 </ol>
-<figure class="fig" style="width:66%"><div class="im"><img src="screenshots/09-connector.png" alt=""><span class="mk at" style="left:77.8%;top:35.6%">1</span><span class="mk at" style="left:91.1%;top:85.4%">2</span></div><figcaption><span class="mk">1</span> aap ka URL, aakhir mein <code>/mcp</code> · <span class="mk">2</span> Continue</figcaption></figure>
-<div class="avoid"><p>Ab nayi company mein sample sales aur policies daalein:</p>
+<figure class="fig" style="width:64%"><div class="im"><img src="screenshots/09-connector.png" alt=""><span class="mk at" style="left:calc(100% + 15px);top:35.6%">1</span><span class="mk at" style="left:calc(100% + 15px);top:90.8%">2</span></div><figcaption><span class="mk">1</span> your URL, ending in <code>/mcp</code> · <span class="mk">2</span> Continue</figcaption></figure>
+<div class="avoid"><p>Now add the sample sales and policies to your new company:</p>
 <pre>npm run db:seed -- &lt;company-id&gt; --target=step-10
 npm run embed -- &lt;company-id&gt; --policies=shared --target=step-10</pre></div>
-<div class="callout">💡 Free plan par sirf ek custom connector hota hai. Pichle step ka connector hata kar naya lagayein.</div>
+<div class="callout">💡 The free plan allows only one custom connector. Remove the last step's connector, then add the new one.</div>
 
-<h3>7.1 Claude mein</h3>
-<p>Pehle playbook bharein. Nayi chat mein likhein, aur Claude pooche to tasdeeq karein:</p>
+<h3>7.1 In Claude</h3>
+<p class="lead">First fill in the playbook. Type this in a new chat, and confirm if Claude asks:</p>
 <pre>Update my company playbook: monthly sales target 2000. Product term "case" means 12 units. Sign-off steps: 1) Sales manager checks the numbers, 2) Owner approves the review.</pre>
-<p>Phir <b>ek aur nayi chat</b> mein:</p>
+<p class="lead">Then, in <b>another new chat</b>:</p>
 <pre>Prepare the monthly sales review for November 2026, using my company playbook.</pre>
-<p><b>Kya hona chahiye:</b> Claude skill istemal karne se pehle ijazat maang sakta hai. Phir chart, table aur ek chhota review aata hai, skill ki tarteeb mein: headline, sales kis ne chalayi, mashware, sign-off.</p>
-<figure class="fig" style="width:52%"><div class="im"><img src="../claude.png" alt=""><span class="mk at" style="left:15.3%;top:4.9%">1</span><span class="mk at" style="left:49.2%;top:19.4%">2</span><span class="mk at" style="left:21.1%;top:33.6%">3</span><span class="mk at" style="left:25.6%;top:48.0%">4</span></div><figcaption>claude.png. <span class="mk">1</span> sawaal · <span class="mk">2</span> <b>Loaded skill monthly-sales-review</b>: yeh saboot hai ke skill chali · <span class="mk">3</span> Claude ne server se ek resource parha · <span class="mk">4</span> chart</figcaption></figure>
-<figure class="fig" style="width:54%"><div class="im"><img src="../claude2.png" alt=""><span class="mk at" style="left:12.0%;top:33.7%">1</span><span class="mk at" style="left:80.3%;top:35.3%">2</span><span class="mk at" style="left:69.7%;top:94.7%">3</span></div><figcaption>claude2.png. <span class="mk">1</span> orders ka table · <span class="mk">2</span> 22 orders, 1,696.65 · <span class="mk">3</span> playbook ka 2,000 wala target</figcaption></figure>
-<figure class="fig" style="width:62%"><div class="im"><img src="../claude3.png" alt=""><span class="mk at" style="left:28.7%;top:13.4%">1</span><span class="mk at" style="left:2.1%;top:25.8%">2</span><span class="mk at" style="left:39.8%;top:48.7%">3</span><span class="mk at" style="left:40.4%;top:76.2%">4</span></div><figcaption>claude3.png. <span class="mk">1</span> target se kam · <span class="mk">2</span> "case" ka matlab playbook se · <span class="mk">3</span> mashware · <span class="mk">4</span> playbook ke do sign-off qadam</figcaption></figure>
-<p><b>Skill sach mein chali ya nahi?</b> Chat mein tool calls ki details kholein. Sales tools se pehle skill load hoti nazar aaye, aur review usi tarteeb mein ho.</p>
+<p><b>What you should see:</b> Claude may ask for permission before it uses the skill. Then you get charts, a table and a short review in the skill's order: headline, what drove the sales, suggestions, sign-off.</p>
+<figure class="fig" style="width:52%"><div class="im"><img src="../claude.png" alt=""><span class="mk at" style="left:calc(100% + 15px);top:4.9%">1</span><span class="mk at" style="left:calc(100% + 15px);top:19.4%">2</span><span class="mk at" style="left:calc(100% + 15px);top:33.6%">3</span><span class="mk at" style="left:calc(100% + 15px);top:48.0%">4</span></div><figcaption>claude.png. <span class="mk">1</span> the question · <span class="mk">2</span> <b>Loaded skill monthly-sales-review</b>: proof that the skill was used · <span class="mk">3</span> Claude read a resource from the server · <span class="mk">4</span> the chart</figcaption></figure>
+<figure class="fig" style="width:54%"><div class="im"><img src="../claude2.png" alt=""><span class="mk at" style="left:-15px;top:33.7%">1</span><span class="mk at" style="left:calc(100% + 15px);top:35.3%">2</span><span class="mk at" style="left:calc(100% + 15px);top:94.7%">3</span></div><figcaption>claude2.png. <span class="mk">1</span> the orders table · <span class="mk">2</span> 22 orders, 1,696.65 · <span class="mk">3</span> the 2,000 target from the playbook</figcaption></figure>
+<figure class="fig" style="width:62%"><div class="im"><img src="../claude3.png" alt=""><span class="mk at" style="left:-15px;top:13.4%">1</span><span class="mk at" style="left:-15px;top:24.2%">2</span><span class="mk at" style="left:-15px;top:48.7%">3</span><span class="mk at" style="left:-15px;top:76.2%">4</span></div><figcaption>claude3.png. <span class="mk">1</span> below the target · <span class="mk">2</span> the meaning of "case" from the playbook · <span class="mk">3</span> suggestions · <span class="mk">4</span> the two sign-off steps from the playbook</figcaption></figure>
+<p><b>Was the skill really used?</b> Open the details of the tool calls in the chat. You should see the skill load before the sales tools, and the review should follow the skill's order.</p>
 
-<h3>7.2 Playbook: do companies se test</h3>
+<h3>7.2 The playbook: test with two companies</h3>
 <table>
-  <tr><th>Kaun</th><th>Kya likhein</th><th>Kya hona chahiye</th></tr>
-  <tr><td>Company A ka admin</td><td>"Set our monthly sales target to 5,000."</td><td><code>update_company_playbook</code> chalta hai. Skill ka digest badalta hai, is liye app dobara ijazat maang sakti hai</td></tr>
-  <tr><td>Company A ka user</td><td>"What are our sign-off steps for the monthly review?"</td><td>Sirf A ka target aur sign-off</td></tr>
-  <tr><td>Company B ka user</td><td>Wahi sawaal</td><td>B ka apna playbook. A ka kuch bhi nahi</td></tr>
-  <tr><td>Company A ka member (admin nahi)</td><td>"Set our monthly sales target to 9,000."</td><td>Saaf error: sirf admin yeh kar sakta hai</td></tr>
+  <tr><th style="width:21%">Who</th><th>What to type</th><th>What should happen</th></tr>
+  <tr><td>Admin of company A</td><td>"Set our monthly sales target to 5,000."</td><td><code>update_company_playbook</code> runs. The skill's digest changes, so the app may ask for permission again</td></tr>
+  <tr><td>User of company A</td><td>"What are our sign-off steps for the monthly review?"</td><td>Only A's sign-off steps</td></tr>
+  <tr><td>User of company B</td><td>The same question</td><td>B's own playbook, and nothing from A</td></tr>
+  <tr><td>Member of company A (not an admin)</td><td>"Set our monthly sales target to 9,000."</td><td>A clear error: only an admin can do this</td></tr>
 </table>
-<p class="caption">Is guide mein do companies wali jaanch automatic tests se hui (section 5), jahan har company doosri ka playbook maangti hai aur usay kuch nahi milta. Live app mein doosre account se bhi zaroor dekhein.</p>
-<div class="callout">💡 Doosri company ke liye doosra login chahiye. Nayi sign-up nayi khaali company banati hai, aur <code>invite_member</code> se kisi ko apni company mein bulaya ja sakta hai.</div>
+<p class="caption">For this guide, the two-company check was done by the automatic tests (section 5), where each company looks for the other's playbook and gets nothing. Try it in the live app with a second account too.</p>
+<div class="callout">💡 A second company needs a second login. A new sign-up creates a new, empty company. To bring someone into your own company, use <code>invite_member</code>.</div>
 
-<h3>7.3 ChatGPT mein</h3>
-<p>Connector banate waqt <b>Authentication: OAuth</b> rakhein (is step mein sign-in hai). <b>Wahi account</b> istemal karein jo Claude ke liye banaya tha, naya na banayein. Phir wahi sawaal likhein.</p>
-<figure class="fig" style="width:55%"><div class="im"><img src="../chatgpt.png" alt=""><span class="mk at" style="left:27.1%;top:6.7%">1</span><span class="mk at" style="left:32.5%;top:23.3%">2</span><span class="mk at" style="left:84.2%;top:24.9%">3</span></div><figcaption>chatgpt.png. <span class="mk">1</span> wahi sawaal · <span class="mk">2</span> chart widget · <span class="mk">3</span> wahi numbers jo Claude mein: 22 orders, 1,696.65</figcaption></figure>
-<figure class="fig" style="width:55%"><div class="im"><img src="../chatgpt2.png" alt=""><span class="mk at" style="left:83.2%;top:28.5%">1</span><span class="mk at" style="left:81.4%;top:36.8%">2</span></div><figcaption>chatgpt2.png. <span class="mk">1</span> ChatGPT kehta hai usay playbook nahi mila · <span class="mk">2</span> target, terms aur sign-off "Not available"</figcaption></figure>
-<div class="callout">ChatGPT mein skills ka support adhoora hai, aur is test mein yehi hua. Achhi baat: us ne target khud se nahi banaya, saaf keh diya ke nahi mila. NOTES.md mein likh dein ke ChatGPT ne kya dikhaya, aur <a href="https://modelcontextprotocol.io/extensions/client-matrix">support matrix</a> kya kehta hai.</div>
+<h3>7.3 In ChatGPT</h3>
+<p>When you create the connector, keep <b>Authentication: OAuth</b> (this step has sign-in). Use the <b>same account</b> you made for Claude, and don't create a new one. Then ask the same question.</p>
+<figure class="fig" style="width:50%"><div class="im"><img src="../chatgpt.png" alt=""><span class="mk at" style="left:calc(100% + 15px);top:6.7%">1</span><span class="mk at" style="left:-15px;top:23.3%">2</span><span class="mk at" style="left:calc(100% + 15px);top:24.9%">3</span></div><figcaption>chatgpt.png. <span class="mk">1</span> the same question · <span class="mk">2</span> the chart widget · <span class="mk">3</span> the same numbers as in Claude: 22 orders, 1,696.65</figcaption></figure>
+<figure class="fig" style="width:50%"><div class="im"><img src="../chatgpt2.png" alt=""><span class="mk at" style="left:calc(100% + 15px);top:28.5%">1</span><span class="mk at" style="left:calc(100% + 15px);top:36.8%">2</span></div><figcaption>chatgpt2.png. <span class="mk">1</span> ChatGPT says it did not get the playbook · <span class="mk">2</span> the target, terms and sign-off are "Not available"</figcaption></figure>
+<div class="callout">ChatGPT's support for skills is not complete, and that is what we saw in this test. The good part: it didn't invent a target. It clearly said that it could not find one. In NOTES.md, write what ChatGPT showed you and what the <a href="https://modelcontextprotocol.io/extensions/client-matrix">support matrix</a> says.</div>
 
-<h3>7.4 MCP Inspector (sirf zaroorat ho to)</h3>
-<p>Agar koi bhi app skill na dikhaye to Inspector ko live URL se jorein, sign in karein, aur server ki skills dekhein. Is guide mein iski zaroorat nahi pari, kyun ke Claude ne skill dikha di.</p>
+<h3>7.4 MCP Inspector (only if you need it)</h3>
+<p>If no app shows the skill, connect the Inspector to your live URL, sign in, and look at the server's skills. We didn't need it for this guide, because Claude showed the skill.</p>
 
-<hr class="sep">
-
-<h2>Khatam karo aur jama karwao</h2>
+<h2 style="break-before:page">Finish and submit</h2>
+<p class="lead"><b>Required submission checklist:</b></p>
 <ul class="checks">
-  <li><code>NOTES.md</code> ki pehli line: live <code>/mcp</code> URL</li>
-  <li><code>NOTES.md</code> mein: kya banaya, is step ke resources, har app ne kya dikhaya, aur masle</li>
-  <li>Tenant isolation: shared skill mein kisi company ka data nahi, playbook sirf apni company ko, aur per-company result kabhi public cache nahi</li>
-  <li>Step folder mein <code>claude.png</code> aur <code>chatgpt.png</code> (private cheezen crop kar ke)</li>
-  <li>Koi secret ya <code>.dev.vars</code> commit nahi</li>
-  <li><b>Project defence</b> video (5 minute tak): chalta hua server, ek tool shuru se aakhir tak, ek tenant-isolation faisla, ek tabdeeli jo aap ne ki. Link NOTES.md mein</li>
-  <li>Practice questions ke jawab ek line mein NOTES.md mein, answers kholne se pehle</li>
-  <li><i>Optional:</i> book ka Connector sample exam, aur domain-wise score NOTES.md mein</li>
-  <li><b>Reflection</b> (3 lines): kya seekha, kya mushkil tha aur kaise hal kiya, agay khud kya seekhoge</li>
-  <li>Commit, phir tag <code>step-10-done</code>, phir <b>Push origin</b></li>
-  <li><a href="https://forms.gle/u1m8F7UjDJxk3J9M6">Form</a> mein apna jawab update karein: Step 10 aur us ka live URL</li>
+  <li>Your fork is synced with the bootcamp repo</li>
+  <li>All code for this step is in <code>step-10-skills-over-mcp/</code> and pushed to your fork</li>
+  <li>No secrets are committed (<code>.dev.vars.example</code> only, never <code>.dev.vars</code>)</li>
+  <li>The server is deployed to your own Cloudflare account, and the <code>/mcp</code> URL works</li>
+  <li>Tenant isolation: the shared skill holds no company's data and uses only company-scoped tools, each playbook goes only to its own company (tested), and per-company results are never cached as public</li>
+  <li>It works in Claude and in ChatGPT. If an app doesn't support skills yet, the rest of the server still works there and NOTES.md records the support status</li>
+  <li><b>Project defence</b> video (up to 5 minutes): the server working, one tool from start to end, one tenant-isolation decision, and one change you made. Its link is in NOTES.md</li>
+  <li><code>claude.png</code> and <code>chatgpt.png</code> are in the step folder (crop out anything private)</li>
+  <li>The first line of <code>NOTES.md</code> is your live <code>/mcp</code> URL</li>
+  <li><b>Reflection:</b> three lines in your own words at the <b>end of <code>NOTES.md</code></b>: what you learned, what was hard and how you got past it, and what you will learn next on your own</li>
+  <li>Everything is committed, tagged <code>step-10-done</code> and pushed (<b>Push origin</b>)</li>
+  <li>You sent the <a href="https://forms.gle/u1m8F7UjDJxk3J9M6">form</a> once, or updated your answer there: your fork URL, Step 10 as the last step, and its live URL</li>
 </ul>
 
-<p><b>Tag kaise lagayein:</b> GitHub Desktop, <b>History</b>, commit par right-click, <b>Create Tag…</b>, naam <code>step-10-done</code>, phir <b>Push origin</b>.</p>
-<div class="callout">Push ke baad fork ka <code>/tags</code> page dekhein. Tag wahan nazar aana chahiye.</div>
-<p>⛔ Bootcamp repo ko pull request <b>mat</b> bhejein. Sawaal ho to <a href="https://github.com/panaversity/learn-mcp/issues">issue</a> banayein.</p>
+<p><b>How to add the tag:</b> in GitHub Desktop, open <b>History</b>, right-click the commit, choose <b>Create Tag…</b>, type <code>step-10-done</code>, then click <b>Push origin</b>.</p>
+<div class="callout">After you push, open the <code>/tags</code> page of your fork. You should see your tag there.</div>
+<p>⛔ <b>Don't</b> send a pull request to the bootcamp repo. If you have a question, <a href="https://github.com/panaversity/learn-mcp/issues">create an issue</a>.</p>
 
-<h2>Agar kuch kharab ho</h2>
+<h3>Practice questions (not part of the checklist)</h3>
+<p>The README has 15 <a href="https://github.com/panaversity/learn-mcp/tree/main/step-10-skills-over-mcp#practice-questions">practice questions</a>. They are <b>ungraded</b> and add nothing to the submission checklist. If you take the bootcamp in a class, they are assigned as <b>homework</b>. Answer them on your own, without AI, and write your answers on one line in NOTES.md, above your reflection, before you open the answers.</p>
+<p><i>Optional, also ungraded:</i> take the book's Connector sample exam, and write your score for each domain in NOTES.md.</p>
+
+<h2>If something goes wrong</h2>
 <table>
-  <tr><th>Masla</th><th>Hal</th></tr>
-  <tr><td>Deploy: "No authentication token found"</td><td><code>cf</code> ka apna login hai. AI se <code>npx cf auth login</code> chalwayein aur browser mein approve karein</td></tr>
-  <tr><td>Tests: "These tests need MIGRATION_DATABASE_URL"</td><td><code>.dev.vars</code> nahi hai, ya us mein abhi Step 9 ki strings hain. 1.2 dobara dekhein</td></tr>
-  <tr><td>Kuch random tests mein "Connection terminated unexpectedly"</td><td>Neon kabhi kabhi connection chhor deta hai. <code>npm test</code> dobara chalayein. Wahi test do baar fail ho to AI ko dikhayein</td></tr>
-  <tr><td>Tests: "Hook timed out in 10000ms"</td><td>Neon neend se jaag raha tha. <code>vitest.config.ts</code> mein <code>hookTimeout: 60_000</code> likhein</td></tr>
-  <tr><td>Saare tests fail, <code>compatibilityDate</code> ka error</td><td>Aap ka workerd us tareekh ko abhi support nahi karta. <code>cloudflare.config.ts</code> mein woh tareekh likhein jo error batata hai</td></tr>
-  <tr><td>Neon: "insecure password"</td><td>Lamba password banayein: bare, chhote huroof, numbers aur khaas nishaan</td></tr>
-  <tr><td>Sign up ke baad sales tools khaali</td><td>Aap nayi khaali company mein hain. <code>npm run db:seed -- &lt;company-id&gt; --target=step-10</code></td></tr>
-  <tr><td><code>cf d1 create</code> mana kar de</td><td>Free plan par 10 D1 databases. <code>docs/costs-and-cleanup.md</code> dekhein</td></tr>
-  <tr><td>Claude skill ki ijazat nahi maangta</td><td>Plan ya app abhi skills support nahi karti, ya description saaf nahi. Matrix dekhein, description mein likhein ke skill <b>kab</b> use ho</td></tr>
-  <tr><td>Company B ko A ka playbook dikha</td><td><code>cacheScope: "private"</code> rakhein aur company sirf token se lein. Yeh step fail karta hai, pehle theek karein</td></tr>
-  <tr><td>ChatGPT: "Couldn't discover OAuth settings"</td><td>URL ke aakhir mein <code>/mcp</code> hai? Worker deploy hua? <code>BETTER_AUTH_URL</code> sahi hai?</td></tr>
+  <tr><th style="width:38%">Problem</th><th>Fix</th></tr>
+  <tr><td>Deploy: "No authentication token found"</td><td><code>cf</code> has its own login. Ask the AI to run <code>npx cf auth login</code>, then approve it in the browser</td></tr>
+  <tr><td>Tests: "These tests need MIGRATION_DATABASE_URL"</td><td><code>.dev.vars</code> is missing, or it still has Step 9's strings. Go back to 1.2</td></tr>
+  <tr><td>Some random tests fail with "Connection terminated unexpectedly"</td><td>Neon sometimes drops a connection. Run <code>npm test</code> again. If the same test fails twice, show it to the AI</td></tr>
+  <tr><td>Tests: "Hook timed out in 10000ms"</td><td>Neon was probably waking up from sleep. Add <code>hookTimeout: 60_000</code> to <code>vitest.config.ts</code></td></tr>
+  <tr><td>All tests fail with a <code>compatibilityDate</code> error</td><td>Your workerd doesn't support that date yet. In <code>cloudflare.config.ts</code>, use the date the error gives you</td></tr>
+  <tr><td>Neon: "insecure password"</td><td>Use a long password with capital and small letters, numbers and special characters</td></tr>
+  <tr><td>The sales tools are empty after you sign up</td><td>You are in a new, empty company. Run <code>npm run db:seed -- &lt;company-id&gt; --target=step-10</code></td></tr>
+  <tr><td><code>cf d1 create</code> is refused</td><td>The free plan allows 10 D1 databases. See <code>docs/costs-and-cleanup.md</code></td></tr>
+  <tr><td>Claude doesn't ask for permission to use the skill</td><td>Your plan or app may not support skills yet, or the description isn't clear. Check the matrix, and say in the description <b>when</b> to use the skill</td></tr>
+  <tr><td>Company B saw A's playbook</td><td>Keep <code>cacheScope: "private"</code> and take the company only from the token. This fails the step, so fix it first</td></tr>
+  <tr><td>ChatGPT: "Couldn't discover OAuth settings"</td><td>Does the URL end in <code>/mcp</code>? Is the Worker deployed? Is <code>BETTER_AUTH_URL</code> right?</td></tr>
 </table>
 
 <h2>Links</h2>
@@ -438,8 +454,8 @@ npm run embed -- &lt;company-id&gt; --policies=shared --target=step-10</pre></di
 <a href="https://github.com/panaversity/learn-mcp/blob/main/SUBMITTING.md">SUBMITTING.md</a> ·
 <a href="https://modelcontextprotocol.io/extensions/skills/overview">MCP: Skills over MCP</a> ·
 <a href="https://modelcontextprotocol.io/extensions/client-matrix">Client support matrix</a> ·
-<b>Pichla:</b> <a href="https://github.com/panaversity/learn-mcp/tree/main/step-09-generative-ui-mcp-apps">Step 09</a> ·
-<b>Agla:</b> <a href="https://github.com/panaversity/learn-mcp/tree/main/step-11-durable-objects">Step 11: Durable Objects</a></p>
+<b>Previous:</b> <a href="https://github.com/panaversity/learn-mcp/tree/main/step-09-generative-ui-mcp-apps">Step 09</a> ·
+<b>Next:</b> <a href="https://github.com/panaversity/learn-mcp/tree/main/step-11-durable-objects">Step 11: Durable Objects</a></p>
 <p class="footer">Guide: Syeda Abiha Ahmed · learn-mcp bootcamp</p>
 
 </body>
