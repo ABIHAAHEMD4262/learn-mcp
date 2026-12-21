@@ -60,7 +60,7 @@ export default defineConfig({
 			// DATABASE_URL secret is gone: the deployed Worker holds no connection string at all.
 			HYPERDRIVE: bindings.hyperdrive({
 				// learn-mcp-step-12-db, from `npx cf hyperdrive create`. Hyperdrive ids are not secret.
-				id: "00000000000000000000000000000000",
+				id: "9180b5967ecb443a941dfd0641142b4a",
 				dev: { connectionString: localConnectionString("HYPERDRIVE") },
 			}),
 			// The enterprise tier's own database (stockroom_enterprise, see tenant-databases.ts and
@@ -69,7 +69,7 @@ export default defineConfig({
 			// Query caching is off here too.
 			HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({
 				// learn-mcp-step-12-enterprise-db, from `npx cf hyperdrive create`.
-				id: "00000000000000000000000000000000",
+				id: "6bd5bd3cf3874891a52a705ac6090cef",
 				dev: { connectionString: localConnectionString("HYPERDRIVE_ENTERPRISE") },
 			}),
 			// Per-company settings cache (src/company/settings.ts), always under company-scoped keys such as
@@ -77,7 +77,7 @@ export default defineConfig({
 			// `cf dev` and the tests use a local KV; the deployed Worker uses this id.
 			CONFIG: bindings.kv({
 				// From `npx cf kv namespaces create --title learn-mcp-step-12-config`. KV ids are not secret.
-				id: "00000000000000000000000000000000",
+				id: "652f2c2c60b140f5b24f024499e54b08",
 			}),
 			// Workers AI, for embeddings (src/search/embed.ts): bge-m3 turns a question or a policy rule
 			// into 1,024 numbers. There is no local simulation of Workers AI, so `cf dev` calls the real
@@ -96,7 +96,7 @@ export default defineConfig({
 			AUTH_DB: bindings.d1({
 				name: "learn-mcp-step-12-auth",
 				// From `npx cf d1 create --name learn-mcp-step-12-auth`. D1 ids are not secret.
-				id: "00000000-0000-0000-0000-000000000000",
+				id: "f33bcc5a-c09b-4a17-a75c-a33f51f63c6f",
 			}),
 			// Step 11: one UserState Durable Object per user per company (src/state/), in this same
 			// Worker. Only src/state/index.ts uses this binding.
