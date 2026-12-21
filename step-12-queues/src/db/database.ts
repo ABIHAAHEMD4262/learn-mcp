@@ -62,7 +62,7 @@ export type Query = <Row>(text: string, params: unknown[]) => Promise<Row[]>;
 //
 // The queries keep their own `WHERE org_id = $1` too, as a second guard that the tests check.
 export async function forTenant<T>(
-  ctx: TenantContext,
+  ctx: Pick<TenantContext, "orgId" | "tier">,
   work: (query: Query) => Promise<T>,
   mode: "read" | "write" = "read",
 ): Promise<T> {

@@ -98,8 +98,9 @@ export async function insertOrder(query: Query, orgId: string, order: NewOrder, 
   //    then simply tries again.
   const [created] = await query<{ order_id: string; order_number: string }>(
     `INSERT INTO orders (org_id, order_number, customer_id, order_date, draft_id)
-     SELECT $1, 'SO-' || lpad((COALESCE(max(substring(order_number FROM '^SO-(\\d+)$')::int), 0) + 1)::text, 5, '0'), $2, $3::date, $4::text
-     FROM orders WHERE org_id = $1
+     SELECT $1, 'SO-' || lpad(n, greatest(5, length(n)), '0'), $2, $3::date, $4::text
+     FROM (SELECT (COALESCE(max(substring(order_number FROM '^SO-(\\d+)$')::int), 0) + 1)::text AS n
+           FROM orders WHERE org_id = $1) AS next
      RETURNING order_id::text, order_number`,
     [orgId, customer.customer_id, order.orderDate, draftId ?? null],
   );

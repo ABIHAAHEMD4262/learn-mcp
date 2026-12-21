@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { auth } from "./auth/auth";
 import { resolveTenant } from "./tenant";
 import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from "./auth/pages";
+import { consumeImports } from "./imports/consume";
 import { createServer } from "./server";
 
 // The Durable Object class must be exported from the Worker's entry file, where Cloudflare looks for
@@ -109,5 +110,11 @@ export default {
     if (path === "/mcp") return protectedMcp(request);
 
     return new Response("Not Found", { status: 404 });
+  },
+
+  // Step 12: background work. Cloudflare calls this with messages from the import queue and its
+  // dead-letter queue. No user is waiting, and there is no token: see src/imports/consume.ts.
+  async queue(batch: MessageBatch): Promise<void> {
+    await consumeImports(batch);
   },
 } satisfies ExportedHandler<Env>;

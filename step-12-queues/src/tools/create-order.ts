@@ -3,12 +3,12 @@ import { z } from "zod";
 import type { TenantContext } from "../tenant";
 import { TenantRoutingError } from "../tenant/router";
 import { OrderProblem } from "../sales/create-order";
+import { MAX_QUANTITY } from "../sales/limits";
 import { describeOrder, saveOrder } from "../sales/save-order";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
 
 const MAX_LINES = 50;
-export const MAX_QUANTITY = 10_000;
 
 const CreateOrderInput = z.object({
   customer: z

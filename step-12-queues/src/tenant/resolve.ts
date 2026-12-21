@@ -2,6 +2,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { env } from "cloudflare:workers";
 import { toRole } from "../auth/companies";
 import type { TenantContext, Tier } from "./context";
+import type { TenantEnvelope } from "./names";
 
 // The claims we read from a verified access token (requireMcpAuth has already checked the
 // signature, issuer, audience and expiry).
@@ -29,6 +30,20 @@ export async function resolveTenant(claims: VerifiedClaims, requestId: string): 
   if (!row) return null;
 
   return { orgId, userId, role: toRole(row.role), tier: toTier(row.tier), requestId };
+}
+
+// For background work (step 12): the same check, run again from the envelope a message carries. Null
+// when the person is no longer a member. The role is today's, not the one they had when the work
+// started. Call it right before each write, not once at the start.
+export function recheckTenant(envelope: TenantEnvelope): Promise<TenantContext | null> {
+  return resolveTenant({ sub: envelope.userId, org_id: envelope.orgId }, envelope.requestId);
+}
+
+// Which company, and so which database, background work belongs to. It says nothing about the
+// person's rights: use recheckTenant for those.
+export async function companyOf(envelope: TenantEnvelope): Promise<Pick<TenantContext, "orgId" | "tier">> {
+  const tier = await env.AUTH_DB.prepare('SELECT "tier" FROM "tenants" WHERE "org_id" = ?').bind(envelope.orgId).first<string>("tier");
+  return { orgId: envelope.orgId, tier: toTier(tier) };
 }
 
 // No row in "tenants" means the shared tier. The table's CHECK allows only the two values, so

@@ -133,6 +133,17 @@ export default defineConfig({
 				// Where a message goes when its retries run out, instead of being deleted.
 				deadLetterQueue: "learn-mcp-step-12-order-imports-dlq",
 			}),
+			// The dead-letter queue has a consumer too: it marks those rows failed, so the import still
+			// finishes. A message usually lands here because the database was down, so it is tried for
+			// longer: every 10 minutes for over 3 hours. After that it is deleted.
+			triggers.queue({
+				name: "learn-mcp-step-12-order-imports-dlq",
+				maxBatchSize: 5,
+				maxBatchTimeout: 5,
+				maxRetries: 20,
+				retryDelay: 600,
+				maxConcurrency: 1,
+			}),
 		],
 	},
 });

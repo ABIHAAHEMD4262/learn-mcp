@@ -6,7 +6,8 @@ import { getUserState } from "../state";
 import { type Draft, MAX_DRAFT_LINES } from "../state/user-state";
 import type { TenantContext } from "../tenant";
 import { TenantRoutingError } from "../tenant/router";
-import { CreateOrderOutput, MAX_QUANTITY } from "./create-order";
+import { MAX_QUANTITY } from "../sales/limits";
+import { CreateOrderOutput } from "./create-order";
 import { databaseUnavailable, stateUnavailable, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
 
