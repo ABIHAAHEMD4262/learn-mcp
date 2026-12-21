@@ -84,7 +84,7 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
       title: "Add to the draft order",
       description:
         "Build an order over several messages: start the signed-in user's draft order, or change it. Set the customer, the date, or product quantities; whatever you leave out stays as it is. " +
-        "A quantity is the total wanted, not an amount to add, and 0 removes the product. Each user has one draft, and it is still there in a new chat. " +
+        "A quantity is the total wanted, not an amount to add, and 0 removes the product. Each user has one draft. It is still there in a new chat, and is cleared after 24 hours without a change. " +
         "Nothing is ordered until submit_draft. Names are checked against the company's customers and products only then, so use exact names. " +
         "If the user has already given and confirmed the whole order, use create_order instead.",
       inputSchema: AddToDraftInput,
@@ -135,7 +135,7 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
     async () => {
       try {
         const draft = await getUserState(tenant).viewDraft();
-        if (!draft) return toolResult("There is no draft order. add_to_draft starts one.", { draft: null });
+        if (!draft) return toolResult("There is no draft order (a draft is cleared after 24 hours without a change). add_to_draft starts one.", { draft: null });
         return toolResult(`Draft order, not submitted.\n${describeDraft(draft)}${draft.submitStarted ? `\n${SUBMIT_STARTED}` : ""}`, {
           draft: forModel(draft),
         });

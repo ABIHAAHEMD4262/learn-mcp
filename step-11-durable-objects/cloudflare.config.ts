@@ -47,7 +47,7 @@ export default defineConfig({
 			// Not secret: the Worker's public origin. Better Auth uses it as the token issuer, and
 			// `${BETTER_AUTH_URL}/mcp` as the token audience. .dev.vars overrides it with
 			// http://localhost:8787 for `npm run dev`.
-			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-11.abiha-dev.workers.dev"),
+			BETTER_AUTH_URL: bindings.text("https://learn-mcp-step-11.abiha-mcp-2.workers.dev"),
 			// A secret: only its name lives here. You set the deployed value yourself with
 			// `npx cf workers secrets update BETTER_AUTH_SECRET` in your own terminal; locally it
 			// comes from .dev.vars.

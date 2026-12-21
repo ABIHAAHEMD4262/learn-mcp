@@ -20,6 +20,9 @@ export const WRITE_LIMIT = { calls: 20, windowMs: 60_000 };
 
 export type WriteCount = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
+// A draft nobody has changed or tried to submit for this long is cleared by the object's alarm.
+export const DRAFT_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
 export const MAX_DRAFT_LINES = 50; // the same limit as create_order
 
 export type DraftLine = { product: string; quantity: number };
@@ -104,10 +107,10 @@ export class UserState extends DurableObject<Env> {
 
   // Starts a draft if there is none, then sets what was given. A quantity REPLACES the product's
   // earlier quantity rather than adding to it, so a call that is sent twice can't double an order.
-  addToDraft(change: DraftChange): DraftChangeResult {
+  async addToDraft(change: DraftChange): Promise<DraftChangeResult> {
     const sql = this.ctx.storage.sql;
     // All or nothing: if the draft would get too long, none of the change is kept.
-    return this.ctx.storage.transactionSync((): DraftChangeResult => {
+    const result = this.ctx.storage.transactionSync((): DraftChangeResult => {
       if (this.readDraft()?.submitStarted) return { ok: false, problem: "submit_started" };
 
       const keys = new Set(sql.exec<{ product_key: string }>("SELECT product_key FROM draft_lines").toArray().map((r) => r.product_key));
@@ -143,6 +146,8 @@ export class UserState extends DurableObject<Env> {
       }
       return { ok: true, draft: this.readDraft()! };
     });
+    if (result.ok) await this.restartClock();
+    return result;
   }
 
   // Throws the whole draft away. The next one gets a new draft ID.
@@ -158,12 +163,15 @@ export class UserState extends DurableObject<Env> {
   //
   // A draft whose submit was cut off stays frozen, and beginSubmit hands the same draft out again,
   // with the same ID, so the retry can find an order that was already saved.
-  beginSubmit(): BeginSubmitResult {
+  async beginSubmit(): Promise<BeginSubmitResult> {
     const draft = this.readDraft();
     if (!draft) return { ok: false, problem: "no_draft" };
     const missing = [...(draft.customer ? [] : ["a customer"]), ...(draft.lines.length > 0 ? [] : ["at least one product"])];
     if (missing.length > 0) return { ok: false, problem: "incomplete", missing };
-    this.ctx.storage.sql.exec("UPDATE draft SET submitting = 1");
+    // Trying to submit counts as touching the draft. Otherwise the alarm could clear it while the order
+    // is being saved, or before a submit that was cut off is tried again.
+    this.ctx.storage.sql.exec("UPDATE draft SET submitting = 1, updated_at = ?", Date.now());
+    await this.restartClock();
     return { ok: true, draft };
   }
 
@@ -174,6 +182,25 @@ export class UserState extends DurableObject<Env> {
 
   finishSubmit(draftId: string): void {
     if (this.readDraft()?.draftId === draftId) this.deleteDraft();
+  }
+
+  // Cloudflare calls this when the alarm rings, even if no request has come for hours: it wakes the
+  // object just for this. An alarm can ring late, or twice, so it trusts the stored time and not the
+  // fact that it rang. After it, the object sleeps again with nothing set.
+  async alarm(): Promise<void> {
+    const draft = this.readDraft();
+    if (!draft) return; // submitted or cleared in the meantime
+    const expiresAt = Date.parse(draft.updatedAt) + DRAFT_LIFETIME_MS;
+    if (Date.now() < expiresAt) {
+      await this.ctx.storage.setAlarm(expiresAt);
+      return;
+    }
+    this.deleteDraft();
+  }
+
+  // An object has only one alarm, so setting it again moves it: each change starts 24 new hours.
+  private async restartClock(): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + DRAFT_LIFETIME_MS);
   }
 
   private deleteDraft(): void {
