@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 // Importing the entry module (not just naming its path) lets `cf workers types` type its exports,
 // which the tests call as exports.default.fetch.
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
@@ -101,6 +101,12 @@ export default defineConfig({
 			// Step 11: one UserState Durable Object per user per company (src/state/), in this same
 			// Worker. Only src/state/index.ts uses this binding.
 			USER_STATE: bindings.durableObject({ worker: "learn-mcp-step-12", exportName: "UserState" }),
+			// Step 12: the producer side of the import queue. bulk_import_orders puts batches of CSV rows
+			// here and answers at once; this same Worker saves them later (triggers, below).
+			// Made with `npx cf queues create --queue-name learn-mcp-step-12-order-imports`. The step number
+			// is in the name because a queue has only one consumer: a later step sharing the name would
+			// take this step's messages.
+			ORDER_IMPORTS: bindings.queue({ name: "learn-mcp-step-12-order-imports" }),
 		},
 		// Tells Cloudflare that UserState is a Durable Object class with SQLite storage, so a deploy
 		// creates its namespace. Removing or renaming the class needs a new entry here, not just a code
@@ -108,5 +114,25 @@ export default defineConfig({
 		exports: {
 			UserState: exports.durableObject({ storage: "sqlite" }),
 		},
+		// Step 12: the consumer side. Cloudflare calls this Worker's queue() handler with the messages.
+		triggers: [
+			triggers.queue({
+				name: "learn-mcp-step-12-order-imports",
+				// Up to 5 messages (5 x 50 rows) in one call. Enough to save trips, small enough that one
+				// call stays short.
+				maxBatchSize: 5,
+				// Don't wait more than 5 seconds for a full batch, so a small import starts quickly.
+				maxBatchTimeout: 5,
+				// A message that fails is tried 3 more times, 30 seconds apart: long enough for a sleeping
+				// or briefly unreachable database to come back.
+				maxRetries: 3,
+				retryDelay: 30,
+				// At most 2 calls at once, so a big import can't flood Neon with connections, or keep
+				// colliding with itself over the next order number.
+				maxConcurrency: 2,
+				// Where a message goes when its retries run out, instead of being deleted.
+				deadLetterQueue: "learn-mcp-step-12-order-imports-dlq",
+			}),
+		],
 	},
 });
