@@ -18,6 +18,8 @@ import { registerMemberTools } from "./tools/members";
 import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
+import { registerGetReportStatus } from "./tools/get-report-status";
+import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerWidgetResources } from "./widgets";
 
@@ -50,6 +52,9 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 12: many orders from a CSV, saved in the background through a queue.
   registerBulkImportOrders(server, tenant);
   registerGetImportStatus(server, tenant);
+  // Step 13: a yearly report, built in the background by a Workflow.
+  registerStartSalesReport(server, tenant);
+  registerGetReportStatus(server, tenant);
   registerListCompanyMembers(server, tenant);
   // Step 07: the company itself: which companies you're in, its settings, and its members.
   registerListMyCompanies(server, tenant);

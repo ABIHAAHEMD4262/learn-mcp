@@ -3,6 +3,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { z } from "zod";
 import { type Query, forTenant } from "../db/database";
 import { type TenantEnvelope, companyOf, recheckTenant } from "../tenant";
+import type { ReportStatus } from "./status";
 import { LAST_ORDER_SQL, ORDERS_PER_PAGE, PAGE_SQL, type PageTotals, type SalesReport, buildReport } from "./totals";
 
 // generate_sales_report (step 13, prompt 3): builds one company's sales report for one year, in steps.
@@ -50,7 +51,7 @@ const FAILED =
   "The report could not be built after several tries, because of a problem on the server. Nothing was published. Start a new report; if that one fails too, tell the person who runs this server.";
 
 export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
-  async run(event: Readonly<WorkflowEvent<ReportParams>>, step: WorkflowStep): Promise<{ status: "ready" | "refused" }> {
+  async run(event: Readonly<WorkflowEvent<ReportParams>>, step: WorkflowStep): Promise<{ status: ReportStatus["status"] }> {
     // Only this Worker starts runs, so params that don't fit are a bug, and trying again won't help.
     const params = ReportParams.safeParse(event.payload);
     if (!params.success) throw new NonRetryableError("The run's params don't have the expected shape.");
@@ -112,11 +113,11 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
 
 // Runs work on this run's report, in one transaction for the envelope's company, through the tenant
 // router. The report must be this company's, and started by the person in the envelope.
-async function onReport<T>(envelope: TenantEnvelope, reportId: string, work: (query: Query, status: string) => Promise<T>): Promise<T> {
+async function onReport<T>(envelope: TenantEnvelope, reportId: string, work: (query: Query, status: ReportStatus["status"]) => Promise<T>): Promise<T> {
   return forTenant(
     await companyOf(envelope),
     async (query) => {
-      const [record] = await query<{ status: string; created_by: string }>(LOCK_REPORT_SQL, [envelope.orgId, reportId]);
+      const [record] = await query<{ status: ReportStatus["status"]; created_by: string }>(LOCK_REPORT_SQL, [envelope.orgId, reportId]);
       if (!record || record.created_by !== envelope.userId) throw new NonRetryableError("This company and person have no such report.");
       return work(query, record.status);
     },
@@ -124,17 +125,18 @@ async function onReport<T>(envelope: TenantEnvelope, reportId: string, work: (qu
   );
 }
 
-async function saveReport(envelope: TenantEnvelope, reportId: string, report: SalesReport): Promise<{ status: "ready" | "refused" }> {
+async function saveReport(envelope: TenantEnvelope, reportId: string, report: SalesReport): Promise<{ status: ReportStatus["status"] }> {
   return onReport(envelope, reportId, async (query, status) => {
-    // This step already did its work, and only its result was lost.
-    if (status === "ready" || status === "refused") return { status };
+    // Not running: this step already did its work and only its result was lost, or the report was
+    // marked failed because its start looked broken (./start.ts). Either way, leave it as it is.
+    if (status !== "running") return { status };
     // The person may have been removed from the company since the run began. Look NOW, just before writing.
     if (!(await recheckTenant(envelope))) {
       await query(END_SQL, [envelope.orgId, reportId, "refused", "The person who started this report is no longer a member of the company, so it was not saved.", envelope.userId]);
-      return { status: "refused" as const };
+      return { status: "refused" };
     }
     await query(SAVE_SQL, [envelope.orgId, reportId, JSON.stringify(report)]);
-    return { status: "ready" as const };
+    return { status: "ready" };
   });
 }
 

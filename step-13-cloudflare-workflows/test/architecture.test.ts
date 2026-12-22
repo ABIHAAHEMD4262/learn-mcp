@@ -116,6 +116,22 @@ describe("the import queue", () => {
 });
 
 describe("the report Workflow", () => {
+  const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+
+  it("only src/reports/start.ts reaches the Workflow, in the envelope of the tenant context", () => {
+    for (const [file, text] of Object.entries(SOURCES)) {
+      if (file.endsWith("/src/reports/start.ts")) continue;
+      expect(text, file).not.toMatch(/env\.SALES_REPORTS/);
+    }
+    expect(SOURCES["../src/reports/start.ts"]).toContain("tenant: tenantEnvelope(tenant)");
+  });
+
+  it("the report tools pass on the tenant context from the token", () => {
+    for (const [file, text] of Object.entries(TOOL_SOURCES)) {
+      for (const match of text.matchAll(/(?:startReport|readReportStatus)\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
+    }
+  });
+
   const WORKFLOW = import.meta.glob<string>("../src/reports/workflow.ts", { query: "?raw", import: "default", eager: true })["../src/reports/workflow.ts"]!;
 
   it("every step has a fixed name: no dates and no random parts, because saved results are found by name", () => {
