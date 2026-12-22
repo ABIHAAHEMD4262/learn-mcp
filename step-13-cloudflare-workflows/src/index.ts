@@ -11,6 +11,8 @@ import { createServer } from "./server";
 // it (cloudflare.config.ts, exports). The /mcp handler below stays stateless: tools reach a user's
 // object through src/state/.
 export { UserState } from "./state/user-state";
+// Step 13: the report Workflow's class, for the same reason. It runs in this Worker, not in a request.
+export { GenerateSalesReport } from "./reports/workflow";
 
 // Created once, when the Worker starts. The handler keeps no request data:
 // for every request it calls createServer to build a fresh McpServer.

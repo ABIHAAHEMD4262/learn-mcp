@@ -107,12 +107,22 @@ export default defineConfig({
 			// is in the name because a queue has only one consumer: a later step sharing the name would
 			// take this step's messages.
 			ORDER_IMPORTS: bindings.queue({ name: "learn-mcp-step-13-order-imports" }),
+			// Step 13: starts report runs and finds them again by ID. The Workflow is declared under
+			// `exports` below. The deploy creates it, so there is nothing to make by hand first.
+			SALES_REPORTS: bindings.workflow({
+				name: "learn-mcp-step-13-generate-sales-report",
+				worker: "learn-mcp-step-13",
+				exportName: "GenerateSalesReport",
+			}),
 		},
 		// Tells Cloudflare that UserState is a Durable Object class with SQLite storage, so a deploy
 		// creates its namespace. Removing or renaming the class needs a new entry here, not just a code
 		// change: the stored drafts belong to the class.
 		exports: {
 			UserState: exports.durableObject({ storage: "sqlite" }),
+			// Step 13: the Workflow class (src/reports/workflow.ts). The step number is in the name because
+			// a Workflow's name belongs to one Worker in the account.
+			GenerateSalesReport: exports.workflow({ name: "learn-mcp-step-13-generate-sales-report" }),
 		},
 		// Step 12: the consumer side. Cloudflare calls this Worker's queue() handler with the messages.
 		triggers: [

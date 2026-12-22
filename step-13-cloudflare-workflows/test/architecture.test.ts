@@ -115,6 +115,16 @@ describe("the import queue", () => {
   });
 });
 
+describe("the report Workflow", () => {
+  const WORKFLOW = import.meta.glob<string>("../src/reports/workflow.ts", { query: "?raw", import: "default", eager: true })["../src/reports/workflow.ts"]!;
+
+  it("every step has a fixed name: no dates and no random parts, because saved results are found by name", () => {
+    const names = [...WORKFLOW.matchAll(/step\.(?:do|sleep|waitForEvent)(?:<[^>]*>)?\(\s*([^,]+),/g)].map((m) => m[1]!.trim());
+    expect(names.length).toBeGreaterThanOrEqual(5);
+    for (const name of names) expect(name).toMatch(/^("[a-z ]+"|`read orders page \$\{page\}`)$/);
+  });
+});
+
 describe("tenant routing", () => {
   // Every source file outside the tenant module and the database module, as text.
   const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
