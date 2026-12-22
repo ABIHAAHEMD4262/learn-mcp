@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Reply, addMember, asTenant, call, createUser, ensureCompany, mintToken, rpc } from "./helpers";
 
-// Step 13, prompt 4: start_sales_report and get_report_status, through /mcp, against step-13-dev.
+// Step 13, prompt 4: start_sales_report and get_report_status, through /mcp, against step-13-dev. Prompt 5: approve_report too.
 // The first test runs a real Workflow from start to end; the others write reports straight into the
 // table, in every state one can be in.
 
@@ -71,7 +71,7 @@ describe("start_sales_report", () => {
     expect(started.text).toContain("isn't ready yet");
 
     const [run] = await runs.get();
-    await run!.waitForStatus("complete");
+    await run!.waitForStepResult({ name: "save report" });
     const runId = started.data!.runId as string;
     const done = ok(await status(token, runId));
     expect(done.report).toMatchObject({
@@ -121,7 +121,7 @@ describe("get_report_status", () => {
     expect(await text({ status: "published" })).toMatch(/Everyone in the company can see it/);
     expect(await text({ status: "refused", reason: "No longer an admin." })).toMatch(/not published\. No longer an admin/);
     expect(await text({ status: "expired", reason: "Seven days passed." })).toMatch(/not approved in time.*Seven days/);
-    expect(await text({ status: "failed", reason: "Try again." })).toMatch(/could not be built\. It was at: Starting\. Try again/);
+    expect(await text({ status: "failed", reason: "Try again." })).toMatch(/could not be finished\. It was at: Starting\. Try again/);
   });
 
   it("without an ID shows the user's own latest report, or says there are none", async () => {
@@ -168,5 +168,60 @@ describe("get_report_status", () => {
     const notes = (name: string) => tools.find((t) => t.name === name)?.annotations;
     expect(notes("get_report_status")).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     expect(notes("start_sales_report")).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
+  });
+});
+
+describe("approve_report", () => {
+  const approve = (token: string, runId: string) => call(token, "approve_report", { runId });
+
+  it("start, approve and publish, all through the tools", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    const starter = await (await person("member", A)).token(A);
+    const boss = await person("admin", A);
+    const admin = await boss.token(A);
+    const runId = ok(await call(starter, "start_sales_report", { year: 2025 })).data!.runId as string;
+    const [run] = await runs.get();
+    await run!.waitForStepResult({ name: "save report" });
+
+    expect((await approve(starter, runId)).result?.content?.[0]?.text).toMatch(/^Forbidden: only company admins/);
+    expect(ok(await approve(admin, runId)).data).toEqual({ runId, year: 2025, approval: "sent" });
+    await run!.waitForStatus("complete");
+    const colleague = await (await person("member", A)).token(A);
+    expect(ok(await status(colleague, runId)).report).toMatchObject({ status: "published", result: { orders: 3 } });
+    // A second approval has nothing to do.
+    expect((await approve(admin, runId)).result?.content?.[0]?.text).toContain("already approved and published");
+  });
+
+  it("sends the approval in the envelope of the signed-in admin", async () => {
+    const sendEvent = vi.fn(async () => {});
+    vi.spyOn(env.SALES_REPORTS, "get").mockResolvedValue({ sendEvent } as unknown as WorkflowInstance);
+    const boss = await person("admin", A);
+    ok(await approve(await boss.token(A), await seed(A, "someone", { status: "ready" })));
+    expect(sendEvent).toHaveBeenCalledExactlyOnceWith({ type: "report-approval", payload: { approver: { orgId: A, userId: boss.userId, requestId: expect.any(String) } } });
+  });
+
+  it("sends nothing for another company's report, a made-up ID, or a report that isn't waiting", async () => {
+    const get = vi.spyOn(env.SALES_REPORTS, "get");
+    const both = await person("admin", A, B);
+    const token = await both.token(A);
+    const inB = await approve(token, await seed(B, both.userId, { status: "ready" }));
+    expect(inB.result?.isError).toBe(true);
+    expect(inB.result).toEqual((await approve(token, crypto.randomUUID())).result);
+    for (const [state, text] of [["running", "still being built"], ["refused", "was stopped"], ["expired", "in time"], ["failed", "it failed"]] as const) {
+      const reply = await approve(token, await seed(A, both.userId, { status: state }));
+      expect(reply.result?.isError, state).toBe(true);
+      expect(reply.result?.content?.[0]?.text).toContain(text);
+    }
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("says so when the approval can't be delivered, and the report keeps waiting", async () => {
+    vi.spyOn(env.SALES_REPORTS, "get").mockRejectedValue(new Error("internal-workflows-host down"));
+    const token = await (await person("admin", A)).token(A);
+    const waiting = await seed(A, "someone", { status: "ready" });
+    const reply = await approve(token, waiting);
+    expect(reply.result?.isError).toBe(true);
+    expect(JSON.stringify(reply)).not.toContain("internal-workflows-host");
+    expect(ok(await status(token, waiting)).report).toMatchObject({ status: "ready" });
   });
 });

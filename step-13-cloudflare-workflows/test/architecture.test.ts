@@ -118,17 +118,18 @@ describe("the import queue", () => {
 describe("the report Workflow", () => {
   const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
 
-  it("only src/reports/start.ts reaches the Workflow, in the envelope of the tenant context", () => {
+  it("only src/reports/start.ts and approve.ts reach the Workflow, in the envelope of the tenant context", () => {
     for (const [file, text] of Object.entries(SOURCES)) {
-      if (file.endsWith("/src/reports/start.ts")) continue;
+      if (/\/src\/reports\/(start|approve)\.ts$/.test(file)) continue;
       expect(text, file).not.toMatch(/env\.SALES_REPORTS/);
     }
     expect(SOURCES["../src/reports/start.ts"]).toContain("tenant: tenantEnvelope(tenant)");
+    expect(SOURCES["../src/reports/approve.ts"]).toContain("approver: tenantEnvelope(tenant)");
   });
 
   it("the report tools pass on the tenant context from the token", () => {
     for (const [file, text] of Object.entries(TOOL_SOURCES)) {
-      for (const match of text.matchAll(/(?:startReport|readReportStatus)\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
+      for (const match of text.matchAll(/(?:startReport|readReportStatus|sendApproval)\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
     }
   });
 

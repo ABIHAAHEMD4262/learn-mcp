@@ -86,6 +86,7 @@ describe("the tools", () => {
   const WRITE_CALLS: Record<string, Record<string, unknown>> = {
     create_order: { customer: "Nobody", items: [{ product: "Nothing", quantity: 1 }] },
     start_sales_report: { year: 2025 },
+    approve_report: { runId: crypto.randomUUID() },
     bulk_import_orders: { csv: "customer,order_date,product,quantity\nNobody,2026-01-01,Nothing,1" },
     add_to_draft: { customer: "Nobody" },
     clear_draft: {},

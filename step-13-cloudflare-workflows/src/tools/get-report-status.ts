@@ -25,7 +25,7 @@ const Output = z.object({
         .enum(["running", "ready", "published", "refused", "expired", "failed"])
         .describe(
           "running: still being built. ready: built, waiting for an admin's approval. published: approved, and the whole company can see it. " +
-            "refused: stopped, because someone had lost the right to do this. expired: nobody approved it in time. failed: it could not be built.",
+            "refused: stopped, because someone had lost the right to do this. expired: nobody approved it in time. failed: it could not be finished.",
         ),
       currentStep: z.string().describe("What the run is doing now or, if it has stopped, what it was doing then."),
       statusReason: z.string().nullable().describe("Why it was refused, expired or failed."),
@@ -67,11 +67,11 @@ function describe(status: ReportStatus): string {
     ? `${name} has stopped by itself and will not finish. It was at: ${status.currentStep}. Start a new one.`
     : {
         running: `${name} is still being built. Now: ${status.currentStep}. Check again in about 10 seconds.`,
-        ready: `${name} is built and waits for an admin's approval. Until then only its starter and the admins can see it.`,
+        ready: `${name} is built and waits for an admin's approval (approve_report). Until then only its starter and the admins can see it.`,
         published: `${name} is approved and published. Everyone in the company can see it.`,
         refused: `${name} was stopped and not published. ${status.statusReason ?? ""}`,
         expired: `${name} was not approved in time, so it was not published. ${status.statusReason ?? ""}`,
-        failed: `${name} could not be built. It was at: ${status.currentStep}. ${status.statusReason ?? ""}`,
+        failed: `${name} could not be finished. It was at: ${status.currentStep}. ${status.statusReason ?? ""}`,
       }[status.status].trim();
   return status.report ? `${line}\n${summarize(status.report)}` : line;
 }

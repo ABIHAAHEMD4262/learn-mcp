@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ORDERS_PER_PAGE, type SalesReport } from "../src/reports/totals";
 import { addMember, asTenant, call, createUser, ensureCompany, mintToken } from "./helpers";
 
-// Step 13, prompt 3: the report Workflow, against step-13-dev. Each test records a report the way
+// Step 13, prompts 3 and 5: the report Workflow, against step-13-dev. Each test records a report the way
 // start_sales_report will, starts a real run in the local Workflows engine, and waits for it to end.
 // A and B are on the shared tier; C has its own database.
 
@@ -77,9 +77,9 @@ afterAll(async () => {
   }
 });
 
-const person = async (name: Name) => {
+const person = async (name: Name, role: "admin" | "member" = "member") => {
   const { userId } = await createUser("Rae Reporter");
-  await addMember(userId, COMPANIES[name].orgId, "member");
+  await addMember(userId, COMPANIES[name].orgId, role);
   return userId;
 };
 
@@ -92,11 +92,15 @@ async function record(name: Name, userId: string, year = YEAR): Promise<string> 
 const start = (name: Name, userId: string, reportId: string, year = YEAR) =>
   env.SALES_REPORTS.create({ id: reportId, params: { tenant: { orgId: COMPANIES[name].orgId, userId, requestId: "test" }, year } });
 
+// The event approve_report sends, straight to the run. The approver's company can be a different one.
+const approve = async (name: Name, reportId: string, userId: string, approverCompany: Name = name) =>
+  (await env.SALES_REPORTS.get(reportId)).sendEvent({ type: "report-approval", payload: { approver: { orgId: COMPANIES[approverCompany].orgId, userId, requestId: "test" } } });
+
 async function saved(name: Name, reportId: string) {
   const [[row]] = await asOwner(name, [
-    ["SELECT status, current_step AS step, status_reason AS reason, report, ended_at IS NOT NULL AS ended FROM reports WHERE org_id = $1 AND report_id = $2", [COMPANIES[name].orgId, reportId]],
+    ["SELECT status, current_step AS step, status_reason AS reason, report, approved_by AS approver, ended_at IS NOT NULL AS ended FROM reports WHERE org_id = $1 AND report_id = $2", [COMPANIES[name].orgId, reportId]],
   ]);
-  return row as { status: string; step: string; reason: string | null; report: SalesReport | null; ended: boolean } | undefined;
+  return row as { status: string; step: string; reason: string | null; report: SalesReport | null; approver: string | null; ended: boolean } | undefined;
 }
 
 describe("a finished report", () => {
@@ -105,7 +109,7 @@ describe("a finished report", () => {
     const reportId = await record("A", userId);
     await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
     await start("A", userId, reportId);
-    await run.waitForStatus("complete");
+    await run.waitForStepResult({ name: "save report" });
 
     const row = await saved("A", reportId);
     expect(row).toMatchObject({ status: "ready", step: "Waiting for an admin to approve it", reason: null, ended: false });
@@ -134,7 +138,7 @@ describe("a finished report", () => {
     const reportId = await record("B", userId, 2001);
     await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
     await start("B", userId, reportId, 2001);
-    await run.waitForStatus("complete");
+    await run.waitForStepResult({ name: "save report" });
     expect((await saved("B", reportId))!.report).toMatchObject({ orders: 0, revenue: 0, averageOrderValue: 0, months: [], topProducts: [] });
   });
 });
@@ -150,7 +154,7 @@ describe("retries", () => {
       await m.mockStepError({ name: "save report" }, new Error("Neon went away"), 2);
     });
     await start("A", userId, reportId);
-    await run.waitForStatus("complete");
+    await run.waitForStepResult({ name: "save report" });
     expect(await saved("A", reportId)).toMatchObject({ status: "ready", report: { orders: ORDERS } });
   });
 
@@ -174,14 +178,16 @@ describe("retries", () => {
     const userId = await person("B");
     const reportId = await record("B", userId);
     // No introspector here: it throws the run away at the end, and restart needs it.
-    const complete = () => expect.poll(async () => (await (await env.SALES_REPORTS.get(reportId)).status()).status, { timeout: 40_000, interval: 500 }).toBe("complete");
+    const status = (wanted: string) => expect.poll(async () => (await saved("B", reportId))?.status, { timeout: 40_000, interval: 500 }).toBe(wanted);
     await start("B", userId, reportId);
-    await complete();
+    await status("ready");
     const before = await saved("B", reportId);
     // The whole run again from the top, with no saved results: harsher than one repeated step.
     await (await env.SALES_REPORTS.get(reportId)).restart();
-    await complete();
-    expect(await saved("B", reportId)).toEqual(before);
+    await approve("B", reportId, await person("B", "admin"));
+    await status("published");
+    const { report, ended } = (await saved("B", reportId))!;
+    expect({ report, ended }).toEqual({ report: before!.report, ended: true });
     const [[count]] = await asOwner("B", [["SELECT count(*)::int AS n FROM reports WHERE org_id = $1 AND report_id = $2", [COMPANIES.B.orgId, reportId]]]);
     expect(count).toEqual({ n: 1 });
   });
@@ -220,11 +226,76 @@ describe("whose report it is", () => {
     const reportId = await record("C", userId);
     await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
     await start("C", userId, reportId);
-    await run.waitForStatus("complete");
+    await run.waitForStepResult({ name: "save report" });
     const row = await saved("C", reportId);
     expect(row).toMatchObject({ status: "ready", report: { orders: 5 } });
     expect(row!.report!.topProducts.every((p) => p.product.startsWith("C product"))).toBe(true);
     const [[shared]] = await asTenant(env.MIGRATION_DATABASE_URL, COMPANIES.C.orgId, [["SELECT count(*)::int AS n FROM reports WHERE org_id = $1", [COMPANIES.C.orgId]]]);
     expect(shared).toEqual({ n: 0 });
+  });
+});
+
+describe("approval", () => {
+  const change = (sql: string, userId: string) => env.AUTH_DB.prepare(sql).bind(userId, COMPANIES.B.orgId).run();
+  const REMOVE = 'DELETE FROM "member" WHERE "userId" = ? AND "organizationId" = ?';
+  const DEMOTE = `UPDATE "member" SET "role" = 'member' WHERE "userId" = ? AND "organizationId" = ?`;
+
+  it("waits, and an admin's approval publishes the report", async () => {
+    const [starter, admin] = [await person("B"), await person("B", "admin")];
+    const reportId = await record("B", starter);
+    await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
+    await start("B", starter, reportId);
+    await run.waitForStepResult({ name: "save report" });
+    expect(await saved("B", reportId)).toMatchObject({ status: "ready", ended: false, approver: null });
+    await approve("B", reportId, admin);
+    await run.waitForStatus("complete");
+    expect(await saved("B", reportId)).toMatchObject({ status: "published", step: "Published", ended: true, approver: admin, report: { orders: 3 } });
+  });
+
+  // The rights change after the approval was given and before the publish step's first successful
+  // try: the step fails twice first, the way it would if Neon went away for a moment.
+  it.each([
+    ["the approver was demoted", "approver", DEMOTE, "approved this report is no longer an admin"],
+    ["the approver was removed", "approver", REMOVE, "approved this report is no longer a member"],
+    ["the starter was removed", "starter", REMOVE, "started this report is no longer a member"],
+  ])("%s between approval and publish: the report is not published, and the reason is recorded", async (_, who, sql, reason) => {
+    const people = { starter: await person("B"), approver: await person("B", "admin") };
+    const reportId = await record("B", people.starter);
+    await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
+    await run.modify(async (m) => {
+      // Real waits between tries (10 and 20 seconds), so the change below lands before the last one.
+      await m.mockStepError({ name: "publish report" }, new Error("Neon went away"), 1);
+    });
+    await start("B", people.starter, reportId);
+    await run.waitForStepResult({ name: "save report" });
+    await approve("B", reportId, people.approver);
+    await change(sql, people[who as keyof typeof people]);
+    await run.waitForStatus("complete");
+    const row = await saved("B", reportId);
+    expect(row).toMatchObject({ status: "refused", ended: true, approver: null });
+    expect(row!.reason).toContain(reason);
+  });
+
+  it("an approval that names an admin of another company publishes nothing", async () => {
+    const starter = await person("B");
+    const reportId = await record("B", starter);
+    await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
+    await start("B", starter, reportId);
+    await run.waitForStepResult({ name: "save report" });
+    await approve("B", reportId, await person("A", "admin"), "A");
+    await run.waitForStatus("complete");
+    expect(await saved("B", reportId)).toMatchObject({ status: "refused", approver: null });
+  });
+
+  it("nobody approves in time: the report expires", async () => {
+    const starter = await person("B");
+    const reportId = await record("B", starter);
+    await using run = await introspectWorkflowInstance(env.SALES_REPORTS, reportId);
+    await run.modify((m) => m.forceEventTimeout({ name: "wait for approval" }));
+    await start("B", starter, reportId);
+    await run.waitForStatus("complete");
+    const row = await saved("B", reportId);
+    expect(row).toMatchObject({ status: "expired", ended: true, approver: null });
+    expect(row!.reason).toContain("within 7 days");
   });
 });

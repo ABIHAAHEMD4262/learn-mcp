@@ -18,6 +18,7 @@ import { registerMemberTools } from "./tools/members";
 import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
+import { registerApproveReport } from "./tools/approve-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
@@ -55,6 +56,8 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 13: a yearly report, built in the background by a Workflow.
   registerStartSalesReport(server, tenant);
   registerGetReportStatus(server, tenant);
+  // An admin's approval, which the waiting Workflow run needs before it publishes.
+  registerApproveReport(server, tenant);
   registerListCompanyMembers(server, tenant);
   // Step 07: the company itself: which companies you're in, its settings, and its members.
   registerListMyCompanies(server, tenant);
