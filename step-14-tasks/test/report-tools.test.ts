@@ -47,9 +47,9 @@ async function seed(org: string, userId: string, { status = "running", reason = 
   const id = crypto.randomUUID();
   const built = status === "ready" || status === "published";
   await asOwner(org, [[
-    `INSERT INTO reports (org_id, report_id, created_by, report_year, status, status_reason, report, saved_at, approved_by, created_at, ended_at)
+    `INSERT INTO reports (org_id, report_id, created_by, report_year, status, status_reason, report, saved_at, approved_by, created_at, updated_at, ended_at)
      VALUES ($1, $2, $3, 2025, $4::text, $5, $6::jsonb, CASE WHEN $6::jsonb IS NULL THEN NULL ELSE now() END,
-             CASE WHEN $4::text = 'published' THEN 'someone' END, now() - $7::interval, CASE WHEN $4::text IN ('running', 'ready') THEN NULL ELSE now() END)`,
+             CASE WHEN $4::text = 'published' THEN 'someone' END, now() - $7::interval, now() - $7::interval, CASE WHEN $4::text IN ('running', 'ready') THEN NULL ELSE now() END)`,
     [org, id, userId, status, reason, built ? JSON.stringify(EMPTY) : null, age],
   ]]);
   return id;

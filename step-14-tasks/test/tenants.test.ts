@@ -82,6 +82,8 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   get_import_status: [{}],
   // Step 13: writes. Its cross-company cases, and other companies' reports, are in test/report-tools.test.ts.
   start_sales_report: [],
+  // Step 14: writes. Its cross-company cases are in test/report-tasks.test.ts.
+  generate_sales_report: [],
   approve_report: [],
   get_report_status: [{}],
   update_company_settings: [],

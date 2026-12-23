@@ -118,9 +118,9 @@ describe("the import queue", () => {
 describe("the report Workflow", () => {
   const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
 
-  it("only src/reports/start.ts and approve.ts reach the Workflow, in the envelope of the tenant context", () => {
+  it("only src/reports/start.ts, approve.ts and run.ts reach the Workflow, in the envelope of the tenant context", () => {
     for (const [file, text] of Object.entries(SOURCES)) {
-      if (/\/src\/reports\/(start|approve)\.ts$/.test(file)) continue;
+      if (/\/src\/reports\/(start|approve|run)\.ts$/.test(file)) continue;
       expect(text, file).not.toMatch(/env\.SALES_REPORTS/);
     }
     expect(SOURCES["../src/reports/start.ts"]).toContain("tenant: tenantEnvelope(tenant)");

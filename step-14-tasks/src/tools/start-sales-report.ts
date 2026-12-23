@@ -48,7 +48,7 @@ export function registerStartSalesReport(server: McpServer, tenant: TenantContex
       if (year > thisYear) return toolError(`${year} hasn't started yet, so there is nothing to report. Use ${thisYear} or an earlier year.`);
 
       try {
-        const runId = await startReport(tenant, year);
+        const runId = await startReport(tenant, { year });
         return toolResult(
           `The ${year} sales report has started${year === thisYear ? " (this year's orders so far)" : ""}. Run ID: ${runId}. It isn't ready yet: check with get_report_status in about 10 seconds.`,
           { runId, year, status: "running" as const },

@@ -53,6 +53,7 @@ describe("the tool list", () => {
       "create_order",
       "describe_schema",
       "find_products",
+      "generate_sales_report",
       "get_company_settings",
       "get_import_status",
       "get_report_status",
@@ -70,7 +71,7 @@ describe("the tool list", () => {
       "update_company_settings",
       "view_draft",
     ]);
-    const writers = new Set(["start_sales_report", "approve_report", "add_policy_document", "bulk_import_orders", "create_order", "update_company_playbook", "update_company_settings", "invite_member", "remove_member", "add_to_draft", "clear_draft", "submit_draft"]);
+    const writers = new Set(["start_sales_report", "generate_sales_report", "approve_report", "add_policy_document", "bulk_import_orders", "create_order", "update_company_playbook", "update_company_settings", "invite_member", "remove_member", "add_to_draft", "clear_draft", "submit_draft"]);
     for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(!writers.has(tool.name));
   });
 

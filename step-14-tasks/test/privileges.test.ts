@@ -97,14 +97,15 @@ describe("mcp_connector", () => {
     expect(row).toEqual({ status: true, org_id: false, created_by: false, total_rows: false, finished_rows: false });
   });
 
-  it("may record how a report goes, but never whose it is or which year (0015)", async () => {
+  it("may record how a report goes, but never whose it is or which months (0015, 0016)", async () => {
     const [row] = await connector().query(
       `SELECT has_column_privilege(current_user, 'public.reports', 'status', 'UPDATE') AS status,
               has_column_privilege(current_user, 'public.reports', 'org_id', 'UPDATE') AS org_id,
               has_column_privilege(current_user, 'public.reports', 'created_by', 'UPDATE') AS created_by,
-              has_column_privilege(current_user, 'public.reports', 'report_year', 'UPDATE') AS report_year`,
+              has_column_privilege(current_user, 'public.reports', 'report_year', 'UPDATE') AS report_year,
+              has_column_privilege(current_user, 'public.reports', 'period_from', 'UPDATE') AS period_from`,
     );
-    expect(row).toEqual({ status: true, org_id: false, created_by: false, report_year: false });
+    expect(row).toEqual({ status: true, org_id: false, created_by: false, report_year: false, period_from: false });
   });
 
   it("can use pgvector's cosine distance, <=> (0010 grants the extension's functions)", async () => {

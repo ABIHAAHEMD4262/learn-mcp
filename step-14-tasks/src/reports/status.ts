@@ -1,5 +1,6 @@
 import { forTenant } from "../db/database";
 import type { TenantContext } from "../tenant";
+import type { Period } from "./period";
 import type { SalesReport } from "./totals";
 
 // How a report is going (step 13, prompt 4). It is read from Neon, where the Workflow writes down each
@@ -9,21 +10,29 @@ import type { SalesReport } from "./totals";
 export type ReportStatus = {
   runId: string;
   year: number;
-  status: "running" | "ready" | "published" | "refused" | "expired" | "failed";
+  period: Period;
+  status: "running" | "waiting" | "ready" | "published" | "refused" | "expired" | "failed" | "cancelled";
   currentStep: string;
   statusReason: string | null;
   startedAt: string;
+  updatedAt: string;
   stalled: boolean;
+  // Whether the caller started it or is an admin. A colleague may read a published report, but the
+  // task behind it (step 14) is not theirs.
+  manages: boolean;
   report: SalesReport | null;
 };
 
 // Who may see a report: the person who started it ($2), an admin ($3), and once it is published,
 // everyone in the company. $4 is the run ID, or NULL for the caller's own latest report. The company
 // ($1), the person and the role all come from the token and the fresh membership check.
-// Retries take about two hours at the very most, so a run still going after a day has died.
+// Retries take about two hours at the very most, so a run with no news for a day has died.
 const REPORT_SQL = `
-  SELECT r.report_id::text AS id, r.report_year AS year, r.status, r.current_step, r.status_reason, r.report, r.created_at,
-         r.status = 'running' AND r.created_at < now() - interval '1 day' AS stalled
+  SELECT r.report_id::text AS id, r.report_year AS year, r.status, r.current_step, r.status_reason, r.report, r.created_at, r.updated_at,
+         COALESCE(r.period_from, make_date(r.report_year, 1, 1))::text AS period_from,
+         COALESCE(r.period_to, make_date(r.report_year, 12, 31))::text AS period_to,
+         r.created_by = $2 OR $3::boolean AS manages,
+         r.status = 'running' AND r.updated_at < now() - interval '1 day' AS stalled
   FROM reports r
   WHERE r.org_id = $1
     AND CASE WHEN $4::uuid IS NULL THEN r.created_by = $2
@@ -33,7 +42,7 @@ const REPORT_SQL = `
 
 type ReportRow = {
   id: string; year: number; status: ReportStatus["status"]; current_step: string; status_reason: string | null;
-  report: SalesReport | null; created_at: Date; stalled: boolean;
+  report: SalesReport | null; created_at: Date; updated_at: Date; period_from: string; period_to: string; manages: boolean; stalled: boolean;
 };
 
 // null: there is no such report for this caller. One they may not see looks exactly the same as none.
@@ -43,11 +52,14 @@ export async function readReportStatus(tenant: TenantContext, runId?: string): P
   return {
     runId: row.id,
     year: row.year,
+    period: { from: row.period_from, to: row.period_to },
     status: row.status,
     currentStep: row.current_step,
     statusReason: row.status_reason,
     startedAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
     stalled: row.stalled,
+    manages: row.manages,
     report: row.report,
   };
 }

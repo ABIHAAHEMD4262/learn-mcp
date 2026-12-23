@@ -20,6 +20,7 @@ export type PageTotals = {
 };
 
 export type SalesReport = {
+  // The year the report begins in. The exact days are on the report's row (period_from, period_to).
   year: number;
   orders: number;
   revenue: number;
@@ -32,20 +33,21 @@ export type SalesReport = {
 };
 
 // The last order that exists when the run begins. Orders added later have a higher ID and are left
-// out, so every page belongs to the same moment. "0": the year has no orders.
+// out, so every page belongs to the same moment. "0": there are no orders. $2 and $3 are the first and
+// the last day of the report, both included.
 export const LAST_ORDER_SQL = `
   SELECT COALESCE(max(o.order_id), 0)::text AS id
   FROM orders o
-  WHERE o.org_id = $1 AND o.order_date >= make_date($2::int, 1, 1) AND o.order_date < make_date($2::int + 1, 1, 1)`;
+  WHERE o.org_id = $1 AND o.order_date BETWEEN $2::date AND $3::date`;
 
-// One page: the next orders after $3, up to $4, in ID order. Asking twice gives the same page. An
+// One page: the next orders after $4, up to $5, in ID order. Asking twice gives the same page. An
 // order counts only if it has lines, as in get_sales_summary, so the two always agree.
 export const PAGE_SQL = `
   WITH page AS (
     SELECT o.order_id, o.customer_id, to_char(o.order_date, 'YYYY-MM') AS month
     FROM orders o
-    WHERE o.org_id = $1 AND o.order_date >= make_date($2::int, 1, 1) AND o.order_date < make_date($2::int + 1, 1, 1)
-      AND o.order_id > $3::bigint AND o.order_id <= $4::bigint
+    WHERE o.org_id = $1 AND o.order_date BETWEEN $2::date AND $3::date
+      AND o.order_id > $4::bigint AND o.order_id <= $5::bigint
     ORDER BY o.order_id
     LIMIT ${ORDERS_PER_PAGE}
   ),

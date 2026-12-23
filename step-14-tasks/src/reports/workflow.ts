@@ -4,11 +4,13 @@ import { z } from "zod";
 import { type Query, forTenant } from "../db/database";
 import { type TenantEnvelope, companyOf, recheckTenant } from "../tenant";
 import { APPROVAL_EVENT, Approval } from "./approve";
+import { wholeYear } from "./period";
 import type { ReportStatus } from "./status";
 import { LAST_ORDER_SQL, ORDERS_PER_PAGE, PAGE_SQL, type PageTotals, type SalesReport, buildReport } from "./totals";
 
-// generate_sales_report (step 13, prompts 3 and 5): builds one company's sales report for one year, in
-// steps, waits for an admin to approve it, and publishes it.
+// generate_sales_report (step 13, prompts 3 and 5): builds one company's sales report for one year
+// (or, from step 14, for the months in its params) in steps, waits for an admin to approve it, and
+// publishes it.
 //
 // Cloudflare saves the result of every finished step. If the Worker crashes or is redeployed, run()
 // starts again from the top, but a finished step is not run again: step.do hands back its saved result.
@@ -20,10 +22,12 @@ import { LAST_ORDER_SQL, ORDERS_PER_PAGE, PAGE_SQL, type PageTotals, type SalesR
 // Any step can still run twice: it may finish its work and crash before Cloudflare saves the result.
 // The comment on each step says why that does no harm.
 
-// What a run is started with: the tenant envelope and the year. The report's ID is the run's own ID.
+// What a run is started with: the tenant envelope, the year and, if it isn't that whole year, the days.
+// The report's ID is the run's own ID.
 export const ReportParams = z.object({
   tenant: z.object({ orgId: z.string().min(1), userId: z.string().min(1), requestId: z.string().min(1) }),
   year: z.number().int().min(2000).max(2100),
+  period: z.object({ from: z.iso.date(), to: z.iso.date() }).optional(),
 });
 export type ReportParams = z.infer<typeof ReportParams>;
 
@@ -42,18 +46,18 @@ const LOCK_REPORT_SQL = `
   SELECT status, created_by FROM reports WHERE org_id = $1 AND report_id = $2 FOR UPDATE`;
 
 const STEP_SQL = `
-  UPDATE reports SET current_step = $3 WHERE org_id = $1 AND report_id = $2 AND status = 'running'`;
+  UPDATE reports SET current_step = $3, updated_at = now() WHERE org_id = $1 AND report_id = $2 AND status = 'running'`;
 
 const SAVE_SQL = `
-  UPDATE reports SET status = 'ready', current_step = 'Waiting for an admin to approve it', report = $3::jsonb, saved_at = now()
+  UPDATE reports SET status = 'ready', current_step = 'Waiting for an admin to approve it', report = $3::jsonb, saved_at = now(), updated_at = now()
   WHERE org_id = $1 AND report_id = $2 AND status = 'running'`;
 
 const END_SQL = `
-  UPDATE reports SET status = $3, status_reason = $4, ended_at = now()
+  UPDATE reports SET status = $3, status_reason = $4, ended_at = now(), updated_at = now()
   WHERE org_id = $1 AND report_id = $2 AND created_by = $5 AND status IN ('running', 'ready')`;
 
 const PUBLISH_SQL = `
-  UPDATE reports SET status = 'published', current_step = 'Published', approved_by = $3, ended_at = now()
+  UPDATE reports SET status = 'published', current_step = 'Published', approved_by = $3, ended_at = now(), updated_at = now()
   WHERE org_id = $1 AND report_id = $2 AND status = 'ready'`;
 
 const FAILED =
@@ -64,7 +68,7 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
     // Only this Worker starts runs, so params that don't fit are a bug, and trying again won't help.
     const params = ReportParams.safeParse(start.payload);
     if (!params.success) throw new NonRetryableError("The run's params don't have the expected shape.");
-    const { tenant, year } = params.data;
+    const { tenant, year, period = wholeYear(year) } = params.data;
     const reportId = start.instanceId;
 
     try {
@@ -72,7 +76,7 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
       // last order, but no page has been read yet, and every page uses the result that was saved.
       const lastOrderId = await step.do("prepare", RETRY, () =>
         onReport(tenant, reportId, async (query) => {
-          const [last] = await query<{ id: string }>(LAST_ORDER_SQL, [tenant.orgId, year]);
+          const [last] = await query<{ id: string }>(LAST_ORDER_SQL, [tenant.orgId, period.from, period.to]);
           await query(STEP_SQL, [tenant.orgId, reportId, pageLabel(1)]);
           return last?.id ?? "0";
         }),
@@ -84,7 +88,7 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
       for (let page = 1, after = "0"; ; page++) {
         const totals = await step.do(`read orders page ${page}`, RETRY, () =>
           onReport(tenant, reportId, async (query) => {
-            const [found] = await query<PageTotals>(PAGE_SQL, [tenant.orgId, year, after, lastOrderId]);
+            const [found] = await query<PageTotals>(PAGE_SQL, [tenant.orgId, period.from, period.to, after, lastOrderId]);
             if (!found) throw new Error("The page query returned nothing.");
             await query(STEP_SQL, [tenant.orgId, reportId, found.orders < ORDERS_PER_PAGE ? "Adding up the totals" : pageLabel(page + 1)]);
             return found;

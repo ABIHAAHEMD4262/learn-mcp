@@ -51,6 +51,9 @@ export function tokenFor(user: TestUser): Promise<string> {
 
 // Calling /mcp the way Claude or ChatGPT does: one JSON-RPC request with the 2026-07-28 envelope.
 
+// What a client says it can do, on every request. By default nothing, like a client without extensions.
+export const WITH_TASKS = { extensions: { "io.modelcontextprotocol/tasks": {} } };
+
 const ENVELOPE = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
   "io.modelcontextprotocol/clientCapabilities": {},
@@ -68,7 +71,7 @@ export type Reply = {
 };
 
 // Sends one JSON-RPC request to /mcp as the holder of `token`.
-export async function rpc(token: string, method: string, params: Record<string, unknown> = {}): Promise<Reply> {
+export async function rpc(token: string, method: string, params: Record<string, unknown> = {}, capabilities: object = {}): Promise<Reply> {
   const headers: Record<string, string> = {
     Host: "localhost",
     "Content-Type": "application/json",
@@ -81,11 +84,13 @@ export async function rpc(token: string, method: string, params: Record<string, 
   if (method === "tools/call") headers["Mcp-Name"] = String(params.name);
   // ... and the resource's URI for resources/read (step 09: reading a widget).
   if (method === "resources/read") headers["Mcp-Name"] = String(params.uri);
+  // ... and the task's ID for tasks/get and the like (step 14).
+  if (method.startsWith("tasks/")) headers["Mcp-Name"] = String(params.taskId);
   const response = await exports.default.fetch(
     new Request(MCP_URL, {
       method: "POST",
       headers,
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: ENVELOPE } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: { ...ENVELOPE, "io.modelcontextprotocol/clientCapabilities": capabilities } } }),
     }),
   );
   if (response.status !== 200) expect.fail(`HTTP ${response.status}: ${await response.text()}`);

@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { sendApproval } from "../reports/approve";
+import { reportName } from "../reports/period";
 import { type ReportStatus, readReportStatus } from "../reports/status";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
@@ -11,7 +12,7 @@ import { refuseOverLimit } from "./write-limit";
 
 const Input = z.object({
   runId: z
-    .uuid({ error: "A run ID looks like 3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f. start_sales_report returned it." })
+    .uuid({ error: "A run ID looks like 3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f. start_sales_report or generate_sales_report returned it." })
     .describe("The run ID of the report to approve. Never guess it: ask the user which report they mean."),
 });
 
@@ -23,6 +24,8 @@ const Output = z.object({
 
 // Why a report that isn't waiting can't be approved, and what to do.
 const NOT_WAITING: Record<Exclude<ReportStatus["status"], "ready">, string> = {
+  waiting: "it waits for the person who started it to confirm that they want it",
+  cancelled: "it was cancelled before it was built. Start a new report if one is still needed",
   running: "it is still being built. Check get_report_status, and approve it when its status is ready",
   published: "it is already approved and published. There is nothing left to do",
   refused: "it was stopped. Start a new report if one is still needed",
@@ -36,7 +39,7 @@ export function registerApproveReport(server: McpServer, tenant: TenantContext):
     {
       title: "Approve a sales report",
       description:
-        "Approve a yearly sales report that is built and waiting, so it is published to everyone in the signed-in user's company. Only company admins can use it, and it can't be undone. " +
+        "Approve a sales report that is built and waiting, so it is published to everyone in the signed-in user's company. Only company admins can use it, and it can't be undone. " +
         "Call it only when the user has clearly asked to approve that report. Show them its numbers with get_report_status first, if they haven't seen them. Never approve a report just because it is ready. " +
         "A success means the approval was SENT: the report is published a few seconds later, after a last check of everyone's rights. Confirm with get_report_status.",
       inputSchema: Input,
@@ -59,7 +62,7 @@ export function registerApproveReport(server: McpServer, tenant: TenantContext):
         return databaseUnavailable(error, "the report was not approved");
       }
       if (!status) return toolError("Your company has no report with that run ID, so nothing was approved. Check the ID with the person who started the report.");
-      if (status.status !== "ready") return toolError(`The ${status.year} sales report can't be approved, because ${NOT_WAITING[status.status]}.`);
+      if (status.status !== "ready") return toolError(`${reportName(status.period)} can't be approved, because ${NOT_WAITING[status.status]}.`);
 
       try {
         await sendApproval(tenant, runId);
@@ -68,7 +71,7 @@ export function registerApproveReport(server: McpServer, tenant: TenantContext):
         return toolError("The approval could not be delivered, so the report is not published. Wait a moment and approve it again. If that keeps failing, start a new report.");
       }
       return toolResult(
-        `Approval sent for the ${status.year} sales report. It will be published in a few seconds: check with get_report_status.`,
+        `Approval sent. ${reportName(status.period)} will be published in a few seconds: check with get_report_status.`,
         { runId, year: status.year, approval: "sent" as const },
       );
     },

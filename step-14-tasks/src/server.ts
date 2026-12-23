@@ -19,6 +19,8 @@ import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerApproveReport } from "./tools/approve-report";
+import { registerReportTasks } from "./tasks";
+import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
@@ -56,6 +58,9 @@ export function createServer(context: McpRequestContext): McpServer {
   // Step 13: a yearly report, built in the background by a Workflow.
   registerStartSalesReport(server, tenant);
   registerGetReportStatus(server, tenant);
+  // Step 14: the same Workflow as an MCP task, for clients with the Tasks extension.
+  registerGenerateSalesReport(server, tenant);
+  registerReportTasks(server, tenant);
   // An admin's approval, which the waiting Workflow run needs before it publishes.
   registerApproveReport(server, tenant);
   registerListCompanyMembers(server, tenant);
