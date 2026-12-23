@@ -20,6 +20,9 @@ export type ReportStatus = {
   // Whether the caller started it or is an admin. A colleague may read a published report, but the
   // task behind it (step 14) is not theirs.
   manages: boolean;
+  // Whether the caller started it. Only they can answer the question a big report asks.
+  mine: boolean;
+  ordersFound: number | null;
   report: SalesReport | null;
 };
 
@@ -31,7 +34,7 @@ const REPORT_SQL = `
   SELECT r.report_id::text AS id, r.report_year AS year, r.status, r.current_step, r.status_reason, r.report, r.created_at, r.updated_at,
          COALESCE(r.period_from, make_date(r.report_year, 1, 1))::text AS period_from,
          COALESCE(r.period_to, make_date(r.report_year, 12, 31))::text AS period_to,
-         r.created_by = $2 OR $3::boolean AS manages,
+         r.created_by = $2 AS mine, r.created_by = $2 OR $3::boolean AS manages, r.orders_found,
          r.status = 'running' AND r.updated_at < now() - interval '1 day' AS stalled
   FROM reports r
   WHERE r.org_id = $1
@@ -42,7 +45,8 @@ const REPORT_SQL = `
 
 type ReportRow = {
   id: string; year: number; status: ReportStatus["status"]; current_step: string; status_reason: string | null;
-  report: SalesReport | null; created_at: Date; updated_at: Date; period_from: string; period_to: string; manages: boolean; stalled: boolean;
+  report: SalesReport | null; created_at: Date; updated_at: Date; period_from: string; period_to: string;
+  mine: boolean; manages: boolean; orders_found: number | null; stalled: boolean;
 };
 
 // null: there is no such report for this caller. One they may not see looks exactly the same as none.
@@ -60,6 +64,8 @@ export async function readReportStatus(tenant: TenantContext, runId?: string): P
     updatedAt: row.updated_at.toISOString(),
     stalled: row.stalled,
     manages: row.manages,
+    mine: row.mine,
+    ordersFound: row.orders_found,
     report: row.report,
   };
 }

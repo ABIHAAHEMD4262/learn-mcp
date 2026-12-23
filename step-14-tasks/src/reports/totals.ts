@@ -32,11 +32,11 @@ export type SalesReport = {
   otherCustomers: { count: number; revenue: number };
 };
 
-// The last order that exists when the run begins. Orders added later have a higher ID and are left
+// How big the report is, and the last order that exists when the run begins. Orders added later have a higher ID and are left
 // out, so every page belongs to the same moment. "0": there are no orders. $2 and $3 are the first and
 // the last day of the report, both included.
-export const LAST_ORDER_SQL = `
-  SELECT COALESCE(max(o.order_id), 0)::text AS id
+export const SIZE_SQL = `
+  SELECT count(*)::int AS orders, COALESCE(max(o.order_id), 0)::text AS "lastOrderId"
   FROM orders o
   WHERE o.org_id = $1 AND o.order_date BETWEEN $2::date AND $3::date`;
 

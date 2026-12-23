@@ -169,7 +169,7 @@ describe("retries", () => {
     await start("A", userId, reportId);
     await run.waitForStatus("errored");
     const row = await saved("A", reportId);
-    expect(row).toMatchObject({ status: "failed", step: "Reading orders, page 2", report: null, ended: true });
+    expect(row).toMatchObject({ status: "failed", step: "Reading orders, page 2 of 2", report: null, ended: true });
     expect(row!.reason).toContain("Start a new report");
     expect(row!.reason).not.toContain("neon.tech");
   });

@@ -18,7 +18,8 @@ const NOT_STARTED_SQL = `
 export class NotStarted extends Error {}
 
 // What to report on: a whole calendar year (start_sales_report), or some months (generate_sales_report).
-export type ReportScope = { year: number } | { period: Period };
+// askFirst: wait for the person's yes before building (./confirm.ts).
+export type ReportScope = { year: number } | { period: Period; askFirst?: boolean };
 
 // Returns the run's ID, which is also the report's ID and, for a client with Tasks, the task's ID. It
 // doesn't wait for the run.
@@ -27,7 +28,8 @@ export async function startReport(tenant: TenantContext, scope: ReportScope): Pr
   const period = "period" in scope ? scope.period : undefined;
   // The year of a period is the one it begins in.
   const year = "year" in scope ? scope.year : Number(scope.period.from.slice(0, 4));
-  const params: ReportParams = { tenant: tenantEnvelope(tenant), year, ...(period && { period }) };
+  const askFirst = "period" in scope && scope.askFirst === true;
+  const params: ReportParams = { tenant: tenantEnvelope(tenant), year, ...(period && { period }), ...(askFirst && { askFirst }) };
   // The record goes first. The other way round, the run could begin before its report exists.
   await forTenant(tenant, (query) => query(INSERT_REPORT_SQL, [tenant.orgId, runId, tenant.userId, year, period?.from ?? null, period?.to ?? null]), "write");
   try {

@@ -2,10 +2,11 @@ import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { countMonths, monthsToPeriod, reportName } from "../src/reports/period";
-import { WITH_TASKS, addMember, asTenant, call, createUser, ensureCompany, mintToken, rpc } from "./helpers";
+import { sendConfirmation } from "../src/reports/confirm";
+import { WITH_TASKS, addMember, asTenant, call, createUser, ensureCompany, mintToken, rawRpc, rpc } from "./helpers";
 
-// Step 14, prompt 3: generate_sales_report as an MCP task, through /mcp, against step-14-dev. One test
-// runs a real Workflow from start to end; the others write reports straight into the table.
+// Step 14, prompts 3 and 4: generate_sales_report as an MCP task, through /mcp, against step-14-dev.
+// Some tests start a real Workflow run; the others write reports straight into the table.
 
 const SUFFIX = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
 const A = `zz_tasks_a_${SUFFIX}`;
@@ -55,12 +56,16 @@ async function seed(org: string, userId: string, { status = "running", reason = 
   return id;
 }
 
-type Task = { resultType: string; taskId: string; status: string; statusMessage?: string; createdAt: string; lastUpdatedAt: string; ttlMs: number | null; pollIntervalMs: number; error?: { code: number; message: string }; result?: { content: { text: string }[]; structuredContent: { report: Record<string, unknown> } } };
+type Task = { resultType: string; taskId: string; status: string; statusMessage?: string; createdAt: string; lastUpdatedAt: string; ttlMs: number | null; pollIntervalMs: number; error?: { code: number; message: string }; inputRequests?: Record<string, { method: string; params: { message: string } }>; result?: { content: { text: string }[]; structuredContent: { report: Record<string, unknown> } } };
 type TaskReply = { result?: Task; error?: { code: number; message: string; data?: unknown } };
 
-const generate = async (token: string, from = "2025-01", to = "2025-06") =>
-  (await rpc(token, "tools/call", { name: "generate_sales_report", arguments: { from, to } }, WITH_TASKS)) as unknown as TaskReply & { result?: { isError?: boolean; content?: { text: string }[] } };
-const get = async (token: string, taskId: string) => (await rpc(token, "tasks/get", { taskId }, WITH_TASKS)) as unknown as TaskReply;
+const WITH_FORMS = { ...WITH_TASKS, elicitation: { form: {} } };
+const generate = async (token: string, from = "2025-01", to = "2025-06", capabilities: object = WITH_TASKS, more: object = {}) =>
+  (await rpc(token, "tools/call", { name: "generate_sales_report", arguments: { from, to, ...more } }, capabilities)) as unknown as TaskReply & { result?: { isError?: boolean; content?: { text: string }[] } };
+const get = async (token: string, taskId: string, capabilities: object = WITH_FORMS) => (await rpc(token, "tasks/get", { taskId }, capabilities)) as unknown as TaskReply;
+const cancel = async (token: string, taskId: string) => (await rpc(token, "tasks/cancel", { taskId }, WITH_FORMS)) as unknown as TaskReply;
+const answer = async (token: string, taskId: string, response: unknown, key = "confirm-size") => (await rpc(token, "tasks/update", { taskId, inputResponses: { [key]: response } }, WITH_FORMS)) as unknown as TaskReply;
+const YES = { action: "accept", content: { confirm: true } };
 // Neon rows without a Workflow run behind them: say what the run would.
 const pretendRun = (status: string) => vi.spyOn(env.SALES_REPORTS, "get").mockResolvedValue({ status: async () => ({ status }) } as unknown as WorkflowInstance);
 
@@ -120,7 +125,7 @@ describe("a client with the Tasks extension", () => {
     expect(JSON.stringify(failed)).not.toContain("internal-workflows-host");
     create.mockClear();
     const next = `${new Date().getUTCFullYear() + 1}-01`;
-    for (const [from, to, text] of [["2025-06", "2025-01", "Swap them"], ["2025-01", next, "hasn't started yet"], ["2024-01", "2025-06", "18 months"], ["2025-13", "2025-13", "YYYY-MM"]] as const) {
+    for (const [from, to, text] of [["2025-06", "2025-01", "Swap them"], ["2025-01", next, "hasn't started yet"], ["2019-01", "2025-06", "78 months"], ["2025-13", "2025-13", "YYYY-MM"]] as const) {
       const reply = await generate(token, from, to);
       expect(JSON.stringify(reply), `${from} to ${to}`).toContain(text);
       expect(reply.result?.status, `${from} to ${to}`).toBeUndefined();
@@ -172,7 +177,7 @@ describe("tasks/get", () => {
 });
 
 describe("a client without the Tasks extension", () => {
-  it("gets the run ID in words, never a task, and can't use tasks/get", async () => {
+  it("gets the run ID in words, never a task", async () => {
     vi.spyOn(env.SALES_REPORTS, "create").mockResolvedValue({} as WorkflowInstance);
     const token = await (await person("member", A)).token(A);
     const reply = await call(token, "generate_sales_report", { from: "2025-01", to: "2025-06" });
@@ -180,5 +185,182 @@ describe("a client without the Tasks extension", () => {
     const runId = reply.result!.structuredContent!.runId as string;
     expect(reply.result!.content![0]!.text).toContain("get_report_status");
     expect((await call(token, "get_report_status", { runId })).result!.structuredContent).toMatchObject({ report: { status: "running" } });
+  });
+});
+
+const lastRun = async (taskId: string) => (await env.SALES_REPORTS.get(taskId)).status();
+const remove = (userId: string, org: string) => env.AUTH_DB.prepare('DELETE FROM "member" WHERE "userId" = ? AND "organizationId" = ?').bind(userId, org).run();
+
+describe("a report over more than a year", () => {
+  // Starts one and brings it to its question. 18 months, and all 13 orders.
+  async function waiting(token: string, runs: Awaited<ReturnType<typeof introspectWorkflow>>) {
+    const { result: handle } = await generate(token, "2024-07", "2025-12", WITH_FORMS);
+    expect(handle).toMatchObject({ resultType: "task", status: "working" });
+    const run = (await runs.get()).at(-1)!;
+    await run.waitForStepResult({ name: "prepare" });
+    return { id: handle!.taskId, run };
+  }
+
+  it("asks the person who started it, stating the size, and builds it after a yes", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    const tara = await person("member", A);
+    const token = await tara.token(A);
+    const { id, run } = await waiting(token, runs);
+
+    const asked = (await get(token, id)).result!;
+    expect(asked).toMatchObject({ status: "input_required", inputRequests: { "confirm-size": { method: "elicitation/create", params: { mode: "form", requestedSchema: { required: ["confirm"] } } } } });
+    expect(asked.inputRequests!["confirm-size"]!.params.message).toContain("covers 18 months and 13 orders");
+    // An admin sees that it waits, but is not asked and can't answer. An app without forms isn't asked either.
+    const admin = await (await person("admin", A)).token(A);
+    expect((await get(admin, id)).result).toMatchObject({ status: "working", statusMessage: "Waiting for a yes to such a big report" });
+    expect((await answer(admin, id, YES)).error).toMatchObject({ code: -32602, message: expect.stringContaining("Only the person who started") });
+    expect((await get(token, id, WITH_TASKS)).result).toMatchObject({ status: "working" });
+    // An answer to some other question, and one that doesn't fit the form, leave the question open.
+    expect((await answer(token, id, YES, "something-else")).result).toEqual(expect.objectContaining({ resultType: "complete" }));
+    expect((await answer(token, id, { action: "accept", content: {} })).error).toMatchObject({ code: -32602 });
+    expect((await get(token, id)).result).toMatchObject({ status: "input_required" });
+
+    expect((await answer(token, id, YES)).result).toMatchObject({ resultType: "complete" });
+    await run.waitForStepResult({ name: "save report" });
+    expect((await get(token, id)).result).toMatchObject({ status: "completed", result: { structuredContent: { report: { from: "2024-07-01", to: "2025-12-31", result: { orders: 13, revenue: 117 } } } } });
+  });
+
+  it.each([
+    ["a no", { action: "decline" }],
+    ["a closed form", { action: "cancel" }],
+    ["a form sent without the tick", { action: "accept", content: { confirm: false } }],
+  ])("%s cancels it, and nothing is built", async (_, response) => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    const token = await (await person("member", A)).token(A);
+    const { id, run } = await waiting(token, runs);
+    await answer(token, id, response);
+    await run.waitForStatus("complete");
+    expect((await get(token, id)).result).toMatchObject({ status: "cancelled", statusMessage: expect.stringContaining("chose not to") });
+  });
+
+  it("a person removed while it waited: their token stops working, and a yes that was already on its way doesn't build it", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    const tara = await person("member", A);
+    const token = await tara.token(A);
+    const { id, run } = await waiting(token, runs);
+    await remove(tara.userId, A);
+    await expect(answer(token, id, YES)).rejects.toThrow("HTTP 403");
+    // The yes they sent just before: it reaches the run after the removal.
+    await sendConfirmation({ orgId: A, userId: tara.userId, role: "member", tier: "shared", requestId: "test" }, id, true);
+    await run.waitForStatus("complete");
+    const admin = await (await person("admin", A)).token(A);
+    expect((await get(admin, id)).result).toMatchObject({ status: "cancelled", statusMessage: expect.stringContaining("no longer a member") });
+  });
+
+  it("an answer in someone else's name doesn't count, even if it reaches the run", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    const token = await (await person("member", A)).token(A);
+    const { id, run } = await waiting(token, runs);
+    const other = await person("admin", A);
+    await sendConfirmation({ orgId: A, userId: other.userId, role: "admin", tier: "shared", requestId: "test" }, id, true);
+    await run.waitForStatus("complete");
+    expect((await get(token, id)).result).toMatchObject({ status: "cancelled", statusMessage: expect.stringContaining("didn't come from the person") });
+  });
+
+  it("no answer within a day cancels it", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    await runs.modifyAll((m) => m.forceEventTimeout({ name: "wait for confirmation" }));
+    const token = await (await person("member", A)).token(A);
+    const { id, run } = await waiting(token, runs);
+    await run.waitForStatus("complete");
+    expect((await get(token, id)).result).toMatchObject({ status: "cancelled", statusMessage: expect.stringContaining("within a day") });
+  });
+
+  it("without forms the tool asks in words first, and starts only when confirmed", async () => {
+    const create = vi.spyOn(env.SALES_REPORTS, "create").mockResolvedValue({} as WorkflowInstance);
+    const token = await (await person("member", A)).token(A);
+    for (const capabilities of [{}, WITH_TASKS, { ...WITH_TASKS, elicitation: { url: {} } }]) {
+      const asked = await generate(token, "2024-07", "2025-12", capabilities);
+      expect(asked.result, JSON.stringify(capabilities)).toMatchObject({ resultType: "complete", structuredContent: { status: "needs_confirmation", months: 18, orders: 13 } });
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect((await generate(token, "2024-07", "2025-12", WITH_TASKS, { confirmed: true })).result).toMatchObject({ resultType: "task" });
+    expect(create.mock.calls[0]![0]!.params).not.toHaveProperty("askFirst");
+    // With forms the person is asked all the same: the model can't answer for them.
+    await generate(token, "2024-07", "2025-12", WITH_FORMS, { confirmed: true });
+    expect(create.mock.calls[1]![0]!.params).toMatchObject({ askFirst: true });
+  });
+});
+
+describe("tasks/cancel", () => {
+  it("terminates the Workflow run, and cancelling again changes nothing", async () => {
+    // No introspector here: it would hide how the run really ended.
+    const token = await (await person("member", A)).token(A);
+    const { result: handle } = await generate(token, "2024-07", "2025-12", WITH_FORMS);
+    const id = handle!.taskId;
+    await expect.poll(async () => (await get(token, id)).result?.status, { timeout: 40_000, interval: 500 }).toBe("input_required");
+    expect((await cancel(token, id)).result).toMatchObject({ resultType: "complete" });
+    expect((await lastRun(id)).status).toBe("terminated");
+    const after = (await get(token, id)).result!;
+    expect(after).toMatchObject({ status: "cancelled", statusMessage: "The person who started it cancelled it." });
+    expect((await cancel(token, id)).result).toMatchObject({ resultType: "complete" });
+    expect((await answer(token, id, YES)).result).toMatchObject({ resultType: "complete" });
+    expect((await get(token, id)).result).toEqual(after);
+    expect((await call(token, "get_report_status", { runId: id })).result!.content![0]!.text).toContain("was cancelled before it was built");
+  });
+
+  it("stops a run that can't be terminated: the run sees the cancelled row and saves nothing", async () => {
+    await using runs = await introspectWorkflow(env.SALES_REPORTS);
+    await runs.modifyAll(async (m) => { await m.disableRetryDelays(); await m.mockStepError({ name: "read orders page 1" }, new Error("Neon went away"), 2); });
+    const tara = await person("member", A);
+    const id = await seed(A, tara.userId, { status: "cancelled" });
+    await env.SALES_REPORTS.create({ id, params: { tenant: { orgId: A, userId: tara.userId, requestId: "test" }, year: 2025 } });
+    const [run] = await runs.get();
+    await run!.waitForStatus("complete");
+    expect((await get(await tara.token(A), id)).result).toMatchObject({ status: "cancelled" });
+  });
+
+  it("leaves a finished report, and its run, alone", async () => {
+    const instance = vi.spyOn(env.SALES_REPORTS, "get");
+    const tara = await person("member", A);
+    const token = await tara.token(A);
+    for (const status of ["ready", "published"]) {
+      const id = await seed(A, tara.userId, { status });
+      expect((await cancel(token, id)).result, status).toMatchObject({ resultType: "complete" });
+      expect((await get(token, id)).result, status).toMatchObject({ status: "completed" });
+    }
+    expect(instance).not.toHaveBeenCalled();
+  });
+
+  it("an admin can cancel a colleague's task", async () => {
+    const id = await seed(A, (await person("member", A)).userId);
+    vi.spyOn(env.SALES_REPORTS, "get").mockResolvedValue({ terminate: async () => {} } as unknown as WorkflowInstance);
+    const admin = await (await person("admin", A)).token(A);
+    await cancel(admin, id);
+    expect((await get(admin, id)).result).toMatchObject({ status: "cancelled", statusMessage: "An admin of the company cancelled it." });
+  });
+
+  it("a stranger can't cancel or answer: another company's task, or a colleague's, looks like a made-up one", async () => {
+    const instance = vi.spyOn(env.SALES_REPORTS, "get");
+    const both = await person("admin", A, B);
+    const token = await both.token(A);
+    const colleague = await (await person("member", A)).token(A);
+    const madeUp = (await get(token, crypto.randomUUID())).error;
+    const targets = [[token, await seed(B, both.userId, { status: "waiting" })], [colleague, await seed(A, both.userId, { status: "waiting" })], [token, crypto.randomUUID()]] as const;
+    for (const [as, id] of targets) {
+      expect((await cancel(as, id)).error).toEqual(madeUp);
+      expect((await answer(as, id, YES)).error).toEqual(madeUp);
+    }
+    expect(instance).not.toHaveBeenCalled();
+    const [[row]] = await asOwner(B, [["SELECT status FROM reports WHERE org_id = $1 AND report_id = $2", [B, targets[0][1]]]]);
+    expect(row).toEqual({ status: "waiting" });
+  });
+});
+
+describe("a client that didn't declare Tasks on this request", () => {
+  it("is refused on every tasks method, and told what is missing", async () => {
+    const tara = await person("member", A);
+    const token = await tara.token(A);
+    const id = await seed(A, tara.userId);
+    for (const [method, params] of [["tasks/get", {}], ["tasks/cancel", {}], ["tasks/update", { inputResponses: {} }]] as const) {
+      const response = await rawRpc(token, method, { taskId: id, ...params });
+      expect(response, method).toContain("-32021");
+      expect(response, method).toContain("io.modelcontextprotocol/tasks");
+    }
   });
 });

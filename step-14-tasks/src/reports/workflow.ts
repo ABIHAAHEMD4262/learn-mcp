@@ -4,13 +4,14 @@ import { z } from "zod";
 import { type Query, forTenant } from "../db/database";
 import { type TenantEnvelope, companyOf, recheckTenant } from "../tenant";
 import { APPROVAL_EVENT, Approval } from "./approve";
+import { CONFIRMATION_EVENT, Confirmation } from "./confirm";
 import { wholeYear } from "./period";
 import type { ReportStatus } from "./status";
-import { LAST_ORDER_SQL, ORDERS_PER_PAGE, PAGE_SQL, type PageTotals, type SalesReport, buildReport } from "./totals";
+import { ORDERS_PER_PAGE, PAGE_SQL, SIZE_SQL, type PageTotals, type SalesReport, buildReport } from "./totals";
 
 // generate_sales_report (step 13, prompts 3 and 5): builds one company's sales report for one year
 // (or, from step 14, for the months in its params) in steps, waits for an admin to approve it, and
-// publishes it.
+// publishes it. A big report first waits for the person who started it to say yes (step 14, prompt 4).
 //
 // Cloudflare saves the result of every finished step. If the Worker crashes or is redeployed, run()
 // starts again from the top, but a finished step is not run again: step.do hands back its saved result.
@@ -23,11 +24,12 @@ import { LAST_ORDER_SQL, ORDERS_PER_PAGE, PAGE_SQL, type PageTotals, type SalesR
 // The comment on each step says why that does no harm.
 
 // What a run is started with: the tenant envelope, the year and, if it isn't that whole year, the days.
-// The report's ID is the run's own ID.
+// askFirst: wait for a yes before building. The report's ID is the run's own ID.
 export const ReportParams = z.object({
   tenant: z.object({ orgId: z.string().min(1), userId: z.string().min(1), requestId: z.string().min(1) }),
   year: z.number().int().min(2000).max(2100),
   period: z.object({ from: z.iso.date(), to: z.iso.date() }).optional(),
+  askFirst: z.boolean().optional(),
 });
 export type ReportParams = z.infer<typeof ReportParams>;
 
@@ -38,8 +40,11 @@ const RETRY_LONGER: WorkflowStepConfig = { retries: { limit: 8, delay: "30 secon
 
 // How long a report waits for its approval. It waits for free: see "wait for approval" below.
 const APPROVAL_DAYS = 7;
+// How long a big report waits for the yes of the person who started it.
+const CONFIRMATION_TIMEOUT = "1 day";
 
-const pageLabel = (page: number) => `Reading orders, page ${page}`;
+// The progress people see. The last page is the one that isn't full, and it may be empty.
+const pageLabel = (page: number, orders: number) => `Reading orders, page ${page} of ${Math.floor(orders / ORDERS_PER_PAGE) + 1}`;
 
 // FOR UPDATE locks the report's row until the transaction ends, so nothing else changes it meanwhile.
 const LOCK_REPORT_SQL = `
@@ -48,13 +53,20 @@ const LOCK_REPORT_SQL = `
 const STEP_SQL = `
   UPDATE reports SET current_step = $3, updated_at = now() WHERE org_id = $1 AND report_id = $2 AND status = 'running'`;
 
+const SIZE_FOUND_SQL = `
+  UPDATE reports SET status = $3, current_step = $4, orders_found = $5, updated_at = now()
+  WHERE org_id = $1 AND report_id = $2 AND status = 'running'`;
+
+const CONFIRMED_SQL = `
+  UPDATE reports SET status = 'running', current_step = $3, updated_at = now() WHERE org_id = $1 AND report_id = $2 AND status = 'waiting'`;
+
 const SAVE_SQL = `
   UPDATE reports SET status = 'ready', current_step = 'Waiting for an admin to approve it', report = $3::jsonb, saved_at = now(), updated_at = now()
   WHERE org_id = $1 AND report_id = $2 AND status = 'running'`;
 
 const END_SQL = `
   UPDATE reports SET status = $3, status_reason = $4, ended_at = now(), updated_at = now()
-  WHERE org_id = $1 AND report_id = $2 AND created_by = $5 AND status IN ('running', 'ready')`;
+  WHERE org_id = $1 AND report_id = $2 AND created_by = $5 AND status IN ('running', 'waiting', 'ready')`;
 
 const PUBLISH_SQL = `
   UPDATE reports SET status = 'published', current_step = 'Published', approved_by = $3, ended_at = now(), updated_at = now()
@@ -68,32 +80,51 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
     // Only this Worker starts runs, so params that don't fit are a bug, and trying again won't help.
     const params = ReportParams.safeParse(start.payload);
     if (!params.success) throw new NonRetryableError("The run's params don't have the expected shape.");
-    const { tenant, year, period = wholeYear(year) } = params.data;
+    const { tenant, year, period = wholeYear(year), askFirst = false } = params.data;
     const reportId = start.instanceId;
 
     try {
       // Safe to repeat: it reads, and writes the same words to the same row. A repeat could see a newer
       // last order, but no page has been read yet, and every page uses the result that was saved.
-      const lastOrderId = await step.do("prepare", RETRY, () =>
+      const { orders, lastOrderId } = await step.do("prepare", RETRY, () =>
         onReport(tenant, reportId, async (query) => {
-          const [last] = await query<{ id: string }>(LAST_ORDER_SQL, [tenant.orgId, period.from, period.to]);
-          await query(STEP_SQL, [tenant.orgId, reportId, pageLabel(1)]);
-          return last?.id ?? "0";
+          const [size] = await query<{ orders: number; lastOrderId: string }>(SIZE_SQL, [tenant.orgId, period.from, period.to]);
+          if (!size) throw new Error("The size query returned nothing.");
+          await query(SIZE_FOUND_SQL, [tenant.orgId, reportId, ...(askFirst ? ["waiting", "Waiting for a yes to such a big report"] : ["running", pageLabel(1, size.orders)]), size.orders]);
+          return size;
         }),
       );
+
+      if (askFirst) {
+        // Sleeps for free, like "wait for approval" below. tasks/update's event wakes it (src/tasks/).
+        // null: nobody answered in time.
+        let answer: { payload: unknown } | null = null;
+        try {
+          answer = await step.waitForEvent("wait for confirmation", { type: CONFIRMATION_EVENT, timeout: CONFIRMATION_TIMEOUT });
+        } catch {
+          // Handled in the next step, which is where data may be written.
+        }
+        // Safe to repeat: only a report that is still waiting is changed. A repeat finds it running, and
+        // carries on.
+        const next = await step.do("check the answer", RETRY, () => checkAnswer(tenant, reportId, answer?.payload ?? null, pageLabel(1, orders)));
+        if (next.status === "cancelled") return next;
+      }
 
       // Safe to repeat: the same page is always the same orders, and its subtotals are returned, not
       // added to anything stored. A total kept in the database would grow each time a step was repeated.
       const pages: PageTotals[] = [];
       for (let page = 1, after = "0"; ; page++) {
         const totals = await step.do(`read orders page ${page}`, RETRY, () =>
-          onReport(tenant, reportId, async (query) => {
+          onReport(tenant, reportId, async (query, status) => {
+            // Cancelling also terminates the run. This is for when that didn't get through.
+            if (status === "cancelled") return null;
             const [found] = await query<PageTotals>(PAGE_SQL, [tenant.orgId, period.from, period.to, after, lastOrderId]);
             if (!found) throw new Error("The page query returned nothing.");
-            await query(STEP_SQL, [tenant.orgId, reportId, found.orders < ORDERS_PER_PAGE ? "Adding up the totals" : pageLabel(page + 1)]);
+            await query(STEP_SQL, [tenant.orgId, reportId, found.orders < ORDERS_PER_PAGE ? "Adding up the totals" : pageLabel(page + 1, orders)]);
             return found;
           }),
         );
+        if (!totals) return { status: "cancelled" };
         // `pages` is built only from saved step results, so it is the same after a restart.
         pages.push(totals);
         if (totals.orders < ORDERS_PER_PAGE || totals.lastOrderId === null) break;
@@ -157,6 +188,31 @@ async function onReport<T>(envelope: TenantEnvelope, reportId: string, work: (qu
     },
     "write",
   );
+}
+
+// The person's answer about a big report has arrived, or the time is up (payload null). Only a clear yes
+// from the person who started it, who is still a member NOW, lets the report be built.
+async function checkAnswer(envelope: TenantEnvelope, reportId: string, payload: unknown, nextStep: string): Promise<{ status: ReportStatus["status"] }> {
+  return onReport(envelope, reportId, async (query, status) => {
+    if (status !== "waiting") return { status };
+    const cancel = async (reason: string) => {
+      await query(END_SQL, [envelope.orgId, reportId, "cancelled", reason, envelope.userId]);
+      return { status: "cancelled" as const };
+    };
+
+    // They may have been removed from the company while the report waited.
+    if (!(await recheckTenant(envelope))) return cancel("The person who started this report is no longer a member of the company, so it was not built.");
+    if (payload === null) return cancel("Nobody confirmed this big report within a day, so it was not built. Start it again if it is still needed.");
+    const answer = Confirmation.safeParse(payload);
+    // tasks/update only passes on the starter's own answer, so this is a second lock.
+    if (!answer.success || answer.data.answeredBy.orgId !== envelope.orgId || answer.data.answeredBy.userId !== envelope.userId) {
+      return cancel("The answer didn't come from the person who started this report, so it was not built.");
+    }
+    if (!answer.data.confirmed) return cancel("The person who started this report chose not to build it.");
+
+    await query(CONFIRMED_SQL, [envelope.orgId, reportId, nextStep]);
+    return { status: "running" };
+  });
 }
 
 async function saveReport(envelope: TenantEnvelope, reportId: string, report: SalesReport): Promise<{ status: ReportStatus["status"] }> {

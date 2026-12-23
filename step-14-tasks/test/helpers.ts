@@ -70,8 +70,7 @@ export type Reply = {
   error?: { code: number; message: string };
 };
 
-// Sends one JSON-RPC request to /mcp as the holder of `token`.
-export async function rpc(token: string, method: string, params: Record<string, unknown> = {}, capabilities: object = {}): Promise<Reply> {
+async function send(token: string, method: string, params: Record<string, unknown>, capabilities: object): Promise<Response> {
   const headers: Record<string, string> = {
     Host: "localhost",
     "Content-Type": "application/json",
@@ -86,13 +85,22 @@ export async function rpc(token: string, method: string, params: Record<string, 
   if (method === "resources/read") headers["Mcp-Name"] = String(params.uri);
   // ... and the task's ID for tasks/get and the like (step 14).
   if (method.startsWith("tasks/")) headers["Mcp-Name"] = String(params.taskId);
-  const response = await exports.default.fetch(
+  return exports.default.fetch(
     new Request(MCP_URL, {
       method: "POST",
       headers,
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: { ...ENVELOPE, "io.modelcontextprotocol/clientCapabilities": capabilities } } }),
     }),
   );
+}
+
+// The whole answer as text, whatever its HTTP status: for requests that must be refused.
+export const rawRpc = async (token: string, method: string, params: Record<string, unknown> = {}, capabilities: object = {}) =>
+  (await send(token, method, params, capabilities)).text();
+
+// Sends one JSON-RPC request to /mcp as the holder of `token`.
+export async function rpc(token: string, method: string, params: Record<string, unknown> = {}, capabilities: object = {}): Promise<Reply> {
+  const response = await send(token, method, params, capabilities);
   if (response.status !== 200) expect.fail(`HTTP ${response.status}: ${await response.text()}`);
   const body = await response.text();
   const json = body.startsWith("{") ? body : (body.split("\n").find((l) => l.startsWith("data: ")) ?? "").slice(6);
