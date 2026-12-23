@@ -15,12 +15,15 @@ export type WidgetState<T> = {
   app: App | null;
   // The latest tool result's structuredContent, or null until it arrives.
   data: T | null;
+  // What the tool was called with. It arrives first, so a widget can use it while the result is awaited.
+  input: Record<string, unknown> | null;
   // A message to show instead of the data: the tool failed, or the host couldn't connect.
   error: string | null;
 };
 
 export function useWidget<T>(name: string): WidgetState<T> {
   const [data, setData] = useState<T | null>(null);
+  const [input, setInput] = useState<Record<string, unknown> | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
 
   const { app, error } = useApp({
@@ -28,8 +31,9 @@ export function useWidget<T>(name: string): WidgetState<T> {
     capabilities: {},
     // The iframe grows and shrinks with its content.
     autoResize: true,
-    // Set the handler before connecting, so the first result is never missed.
+    // Set the handlers before connecting, so the first input and result are never missed.
     onAppCreated: (created) => {
+      created.ontoolinput = (params) => setInput(params.arguments ?? null);
       created.ontoolresult = (result) => {
         if (result.isError) {
           // The tool's own error text says what went wrong and what to do next.
@@ -46,5 +50,5 @@ export function useWidget<T>(name: string): WidgetState<T> {
 
   useHostStyles(app, app?.getHostContext());
 
-  return { app, data, error: toolError ?? (error ? `Couldn't connect to the chat: ${error.message}` : null) };
+  return { app, data, input, error: toolError ?? (error ? `Couldn't connect to the chat: ${error.message}` : null) };
 }

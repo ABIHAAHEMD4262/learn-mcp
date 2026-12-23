@@ -5,6 +5,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import orderFormHtml from "../../widgets/dist/order-form/index.html?raw";
 import ordersTableHtml from "../../widgets/dist/orders-table/index.html?raw";
 import salesChartHtml from "../../widgets/dist/sales-chart/index.html?raw";
+import taskStatusHtml from "../../widgets/dist/task-status/index.html?raw";
 
 // Step 09: the MCP Apps widgets, served as ui:// resources.
 //
@@ -37,6 +38,13 @@ export const WIDGETS = {
     name: "Order form",
     description: "Shown with open_order_form: a form where the user picks a customer and products and presses Create order.",
     html: orderFormHtml,
+  },
+  // Step 14.
+  taskStatus: {
+    uri: "ui://stockroom/task-status-v1.html",
+    name: "Report progress",
+    description: "Shown with generate_sales_report, start_sales_report and get_report_status: a sales report's progress, which updates itself, and then its numbers.",
+    html: taskStatusHtml,
   },
 } as const;
 

@@ -1,3 +1,4 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type Period, reportName } from "../reports/period";
@@ -5,6 +6,7 @@ import { type ReportStatus, readReportStatus } from "../reports/status";
 import type { SalesReport } from "../reports/totals";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { WIDGETS } from "../widgets";
 
 // Step 13, prompt 4: how a sales report is going and, once it is built, what it says.
 
@@ -91,7 +93,8 @@ export function reportResult(status: ReportStatus) {
 }
 
 export function registerGetReportStatus(server: McpServer, tenant: TenantContext): void {
-  server.registerTool(
+  registerAppTool(
+    server,
     "get_report_status",
     {
       title: "Check a sales report",
@@ -103,6 +106,7 @@ export function registerGetReportStatus(server: McpServer, tenant: TenantContext
       inputSchema: Input,
       outputSchema: Output,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.taskStatus.uri } },
     },
     async ({ runId }) => {
       let status: ReportStatus | null;

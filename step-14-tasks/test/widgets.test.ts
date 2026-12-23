@@ -19,7 +19,17 @@ type ResourceRead = { result?: { contents?: { uri: string; mimeType?: string; te
 
 type ToolList = { result?: { tools?: { name: string; _meta?: { ui?: { resourceUri?: string } } }[] } };
 
+// Step 14: one widget for three tools. It isn't a choice between views, so it is not in the
+// "steer the model" tests below.
+const TASK_STATUS = "ui://stockroom/task-status-v1.html";
+
 describe("tools linked to widgets", () => {
+  it.each(["generate_sales_report", "start_sales_report", "get_report_status"])("%s shows the report's progress", async (tool) => {
+    const token = await tokenFor(await createUser("Widgets progress"));
+    const reply = (await rpc(token, "tools/list")) as ToolList;
+    expect(reply.result?.tools?.find((t) => t.name === tool)?._meta?.ui?.resourceUri).toBe(TASK_STATUS);
+  });
+
   it.each(WIDGETS)("$tool points the host at $uri", async ({ uri, tool }) => {
     const token = await tokenFor(await createUser("Widgets tools"));
     const reply = (await rpc(token, "tools/list")) as ToolList;
@@ -38,14 +48,14 @@ describe("widget resources", () => {
   it("lists every widget as an MCP Apps resource", async () => {
     const token = await tokenFor(await createUser("Widgets list"));
     const reply = (await rpc(token, "resources/list")) as ResourceList;
-    for (const { uri } of WIDGETS) {
+    for (const uri of [...WIDGETS.map((w) => w.uri), TASK_STATUS]) {
       const widget = reply.result?.resources?.find((r) => r.uri === uri);
       expect(widget, `${uri}: ${JSON.stringify(reply)}`).toBeDefined();
       expect(widget?.mimeType).toBe(MCP_APP_MIME);
     }
   });
 
-  it.each(WIDGETS)("serves $uri as one self-contained HTML file, with no script loaded from another origin", async ({ uri }) => {
+  it.each([...WIDGETS, { uri: TASK_STATUS }])("serves $uri as one self-contained HTML file, with no script loaded from another origin", async ({ uri }) => {
     const token = await tokenFor(await createUser("Widgets read"));
     const reply = (await rpc(token, "resources/read", { uri })) as ResourceRead;
     const html = reply.result?.contents?.[0];

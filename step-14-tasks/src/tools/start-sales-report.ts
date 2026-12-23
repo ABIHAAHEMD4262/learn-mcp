@@ -1,9 +1,11 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { NotStarted, startReport } from "../reports/start";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
+import { WIDGETS } from "../widgets";
 
 // Step 13, prompt 4: starts a year's sales report and answers at once. A Workflow builds it in the
 // background (src/reports/workflow.ts), and get_report_status says how it is going.
@@ -26,13 +28,14 @@ const Output = z.object({
 });
 
 export function registerStartSalesReport(server: McpServer, tenant: TenantContext): void {
-  server.registerTool(
+  registerAppTool(
+    server,
     "start_sales_report",
     {
       title: "Start a yearly sales report",
       description:
         "Start building the formal sales report for one calendar year of the signed-in user's company: totals by month, product and customer, saved for an admin to approve before the whole company can see it. " +
-        "Choose this when the user asks for a year-end or annual report. For a quick question about sales, a trend or a chart, use get_sales_summary, which answers straight away. " +
+        "This is the simple way to start one: prefer generate_sales_report, which covers any months and also a full year, and use this only if that one can't be used. For a quick question about sales, a trend or a chart, use get_sales_summary, which answers straight away. " +
         "It answers at once with a run ID, and the report is built in the background: a success here means it has STARTED, not that it is ready. " +
         "Use get_report_status with that ID to follow it. Call it once per request: every call starts another report.",
       inputSchema: Input,
@@ -40,6 +43,7 @@ export function registerStartSalesReport(server: McpServer, tenant: TenantContex
       // Not read-only: it adds a report. Not destructive: it never changes an earlier one.
       // Not idempotent: calling it twice makes two reports.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.taskStatus.uri } },
     },
     async ({ year }) => {
       const refusal = await refuseOverLimit(tenant);
@@ -50,7 +54,7 @@ export function registerStartSalesReport(server: McpServer, tenant: TenantContex
       try {
         const runId = await startReport(tenant, { year });
         return toolResult(
-          `The ${year} sales report has started${year === thisYear ? " (this year's orders so far)" : ""}. Run ID: ${runId}. It isn't ready yet: check with get_report_status in about 10 seconds.`,
+          `The ${year} sales report has started${year === thisYear ? " (this year's orders so far)" : ""}. Run ID: ${runId}. It isn't ready yet. If the user sees a progress card, it updates itself. Otherwise, check with get_report_status in about 10 seconds.`,
           { runId, year, status: "running" as const },
         );
       } catch (error) {

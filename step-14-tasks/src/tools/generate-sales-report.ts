@@ -1,13 +1,14 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { countOrders, isBig, sizeOf } from "../reports/confirm";
 import { countMonths, monthsToPeriod, reportName } from "../reports/period";
 import { NotStarted, startReport } from "../reports/start";
-import { readReportStatus } from "../reports/status";
 import { newTask, supportsForms, supportsTasks } from "../tasks";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
+import { WIDGETS } from "../widgets";
 
 // Step 14, prompt 3: the step 13 report as an MCP task. It starts the same Workflow as
 // start_sales_report. A client with the Tasks extension gets a task handle and follows it with
@@ -28,7 +29,8 @@ const Input = z.object({
 });
 
 export function registerGenerateSalesReport(server: McpServer, tenant: TenantContext): void {
-  server.registerTool(
+  registerAppTool(
+    server,
     "generate_sales_report",
     {
       title: "Generate a sales report",
@@ -40,6 +42,7 @@ export function registerGenerateSalesReport(server: McpServer, tenant: TenantCon
       inputSchema: Input,
       // No outputSchema: the SDK would then insist on a finished result, and a task handle isn't one.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.taskStatus.uri } },
     },
     async ({ from, to, confirmed }, ctx) => {
       const refusal = await refuseOverLimit(tenant);
@@ -81,7 +84,7 @@ export function registerGenerateSalesReport(server: McpServer, tenant: TenantCon
       // The SDK's types know only finished tool results; the task handle is the extension's own shape.
       if (supportsTasks(ctx)) return newTask(runId) as unknown as CallToolResult;
       return toolResult(
-        `${reportName(period)} has started. Run ID: ${runId}. It isn't ready yet: check with get_report_status in about 10 seconds.`,
+        `${reportName(period)} has started. Run ID: ${runId}. It isn't ready yet. If the user sees a progress card, it updates itself. Otherwise, check with get_report_status in about 10 seconds.`,
         { runId, ...period, status: "running" },
       );
     },
