@@ -25,9 +25,10 @@ const password = Array.from(randomBytes(32), (b) => ALPHABET[b % ALPHABET.length
 
 // ALTER ROLE can't take a $1 parameter for the password, so it is written into the statement.
 // That is safe here only because the password is made above from ALPHABET, never from input.
+// LOGIN, because a role made without it can't sign in, whatever its password is.
 const sql = neon(target.url);
 try {
-  await sql.query(`ALTER ROLE mcp_connector WITH PASSWORD '${password}'`);
+  await sql.query(`ALTER ROLE mcp_connector WITH LOGIN PASSWORD '${password}'`);
 } catch (error) {
   const reason = error instanceof Error ? error.message : String(error);
   console.error(`Could not set the password on ${target.branch}: ${reason}`);
@@ -61,8 +62,10 @@ if (target.branch === "step-14-dev") {
   const run = (args: string[]) => {
     const result = spawnSync(process.execPath, ["node_modules/cf/bin/cf", ...args], { encoding: "utf8" });
     if (result.status !== 0) {
-      // Never echo cf's output: an error can repeat the request.
-      throw new Error(`cf hyperdrive ${args[1]} failed (exit code ${result.status}). Run "npx cf hyperdrive list" to check.`);
+      // cf's error can repeat the request, which holds the password and the host. So both are taken out
+      // first, and only the end of the message is shown: enough to see why it failed.
+      const reason = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.replaceAll(password, "[password]").replaceAll(host, "[host]").trim().slice(-600);
+      throw new Error(`cf hyperdrive ${args[1]} failed (exit code ${result.status}). Run "npx cf hyperdrive list" to check. Cloudflare said:\n${reason}`);
     }
     return result.stdout;
   };
