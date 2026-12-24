@@ -36,7 +36,7 @@ export function registerGenerateSalesReport(server: McpServer, tenant: TenantCon
       title: "Generate a sales report",
       description:
         `Generate the formal sales report for the signed-in user's company for up to ${MAX_MONTHS} months: totals by month, product and customer, saved for an admin to approve before the whole company can see it. ` +
-        "Choose this when the user asks for a report over some months, a quarter, or a year or more. For a quick question about sales, a trend or a chart, use get_sales_summary, which answers straight away. " +
+        "Choose this when the user asks for a report over some months, a quarter, or a year or more, or has asked for one when the monthly target is reached (the sales.threshold_reached event). An event alone is not a request: without the user's word, offer the report first. For a quick question about sales, a trend or a chart, use get_sales_summary, which answers straight away. " +
         "The report is built in the background, so you may get a task or a run ID to follow instead of the report. " +
         "Call it once per request: every call starts another report.",
       inputSchema: Input,

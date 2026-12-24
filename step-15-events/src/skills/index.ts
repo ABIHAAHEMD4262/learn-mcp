@@ -1,6 +1,7 @@
 import { type McpServer, ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { skillEntry, SkillsExtension, type SkillSource } from "@modelcontextprotocol/server/ext/skills";
 import monthlySalesReview from "../../skills/monthly-sales-review/SKILL.md?raw";
+import salesEventFollowUp from "../../skills/sales-event-follow-up/SKILL.md?raw";
 import { getPlaybook } from "../company/playbook";
 import type { TenantContext } from "../tenant";
 import { PLAYBOOK_SKILL, renderPlaybook } from "./playbook";
@@ -24,10 +25,12 @@ const uriOf = (name: string) => `skill://${name}/SKILL.md`;
 
 // The same for every company, so these must never hold a company's data. Git on Windows may check the
 // file out with CRLF line endings; normalising them gives the same digest on every computer.
-const SHARED: LoadedSkill[] = [{ name: "monthly-sales-review", text: monthlySalesReview.replaceAll("\r\n", "\n") }].map((skill) => ({
-  ...skill,
-  uri: uriOf(skill.name),
-}));
+const SHARED: LoadedSkill[] = [
+  { name: "monthly-sales-review", text: monthlySalesReview },
+  // Step 15: what to do when an event arrives. The steps are here, never in the event itself: an event
+  // carries text that people typed, so a model must not take instructions from it.
+  { name: "sales-event-follow-up", text: salesEventFollowUp },
+].map(({ name, text }) => ({ name, text: text.replaceAll("\r\n", "\n"), uri: uriOf(name) }));
 
 // The caller's company's playbook, read fresh from Neon, or undefined if it hasn't written one.
 async function loadPlaybook(tenant: TenantContext): Promise<LoadedSkill | undefined> {

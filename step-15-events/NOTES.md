@@ -56,6 +56,23 @@ An event belongs to the whole company, so finding all its subscribers happens fo
 
 **One gap is left.** The server looks up the name, and then Cloudflare looks it up again for the call. If the name changes between the two, the check could be passed. A Worker can't tell `fetch` which IP address to use, so I can't close this gap here.
 
+## From an event to a chart and a report
+
+An event only says what happened. The skill `sales-event-follow-up` tells the model what to do next.
+
+**Example**
+
+1. I say: "Tell me when we reach this month's sales target, and make the report then."
+2. A colleague saves an order. The month goes from 9,600 to 10,150, and the target is 10,000.
+3. The event arrives: `{"month": "2026-12", "total": 10150, "threshold": 10000, "currency": "USD"}`.
+4. The model tells me the news and calls `get_sales_summary` for December. I see the **sales chart**.
+5. The model calls `generate_sales_report` for December. It is the **task** from step 14, and the progress card shows how far it is.
+6. An admin approves the report.
+
+**An event is not a request.** Anyone who can save an order can cause an event, and a customer's name is text that somebody typed. So the model may show a chart by itself, because that only reads. It starts a report only if I asked for it before, or if I say yes now. It never approves anything because of an event.
+
+The test `test/event-flow.test.ts` plays this example from the order to the finished report.
+
 ## The three ways to deliver
 
 - **Poll** (`events/poll`): built. The app asks, and it remembers its own position.

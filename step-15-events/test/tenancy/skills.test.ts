@@ -10,6 +10,7 @@ import { A, B, type People, setUp, tearDown } from "./fixtures";
 // address to guess; the guesses below check that none can be made up either.
 
 const REVIEW = "skill://monthly-sales-review/SKILL.md";
+const EVENTS = "skill://sales-event-follow-up/SKILL.md";
 const PLAYBOOK = "skill://company-playbook/SKILL.md";
 
 type Skill = { uri: string; frontmatter: { name: string; description: string }; resources: { uri: string; digest: string; size: number }[] };
@@ -48,36 +49,36 @@ async function sha256(text: string): Promise<string> {
 }
 
 describe("the skills a company sees", () => {
-  it("lists the shared skill and the company's own playbook, marked private", async () => {
+  it("lists the shared skills and the company's own playbook, marked private", async () => {
     const reply = await result(people.ada.token, "skills/list");
-    expect(reply.skills?.map((s) => s.frontmatter.name).sort()).toEqual(["company-playbook", "monthly-sales-review"]);
+    expect(reply.skills?.map((s) => s.frontmatter.name).sort()).toEqual(["company-playbook", "monthly-sales-review", "sales-event-follow-up"]);
     expect(reply.cacheScope).toBe("private");
   });
 
   it("marks skills/get and resources/read private too", async () => {
-    for (const uri of [REVIEW, PLAYBOOK]) {
+    for (const uri of [REVIEW, EVENTS, PLAYBOOK]) {
       expect((await result(people.ada.token, "skills/get", { uri })).cacheScope, uri).toBe("private");
       expect((await result(people.ada.token, "resources/read", { uri })).cacheScope, uri).toBe("private");
     }
   });
 
   it("publishes the digest of exactly the text it serves", async () => {
-    for (const uri of [REVIEW, PLAYBOOK]) {
+    for (const uri of [REVIEW, EVENTS, PLAYBOOK]) {
       const entry = (await result(people.ada.token, "skills/get", { uri })).skill;
       expect(entry?.resources, uri).toHaveLength(1);
       expect(entry?.resources[0]?.digest, uri).toBe(await sha256(await read(people.ada.token, uri)));
     }
   });
 
-  it("a company with no playbook sees only the shared skill", async () => {
+  it("a company with no playbook sees only the shared skills", async () => {
     const token = await tokenFor(await createUser("No Playbook"));
-    expect((await list(token)).map((s) => s.frontmatter.name)).toEqual(["monthly-sales-review"]);
+    expect((await list(token)).map((s) => s.frontmatter.name)).toEqual(["monthly-sales-review", "sales-event-follow-up"]);
     for (const method of ["skills/get", "resources/read"]) expect((await rpc(token, method, { uri: PLAYBOOK })).error, method).toBeDefined();
   });
 
   it("names only tools this server really has", async () => {
     const tools = new Set(((await rpc(people.ada.token, "tools/list")).result?.tools ?? []).map((t) => t.name));
-    for (const uri of [REVIEW, PLAYBOOK]) {
+    for (const uri of [REVIEW, EVENTS, PLAYBOOK]) {
       // Tool names are the only `snake_case` words in backticks in either skill.
       const named = [...(await read(people.ada.token, uri)).matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!);
       expect(named.length, uri).toBeGreaterThan(0);
