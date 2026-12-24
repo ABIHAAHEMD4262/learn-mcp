@@ -48,7 +48,7 @@ afterEach(() => vi.restoreAllMocks());
 afterAll(async () => {
   if (!env.MIGRATION_DATABASE_URL) return;
   for (const name of ["A", "B", "C"] as const) {
-    await asOwner(name, ["import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((t) => [`DELETE FROM ${t} WHERE org_id = $1`, [COMPANIES[name].orgId]]));
+    await asOwner(name, ["event_outbox", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((t) => [`DELETE FROM ${t} WHERE org_id = $1`, [COMPANIES[name].orgId]]));
   }
 });
 

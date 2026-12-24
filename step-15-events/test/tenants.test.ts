@@ -50,6 +50,17 @@ const REPORT_ROWS: [string, unknown[]][] = [
   ["INSERT INTO reports (org_id, report_id, created_by, report_year) VALUES (current_setting('app.tenant_id'), $1, 'matrix-test', 2026)", [REPORT_ID]],
 ];
 
+// One event for each company in the matrix (0017), removed again at the end. It takes the next number.
+const EVENT_ID = crypto.randomUUID();
+const EVENT_ROWS: [string, unknown[]][] = [
+  [
+    `INSERT INTO event_outbox (org_id, event_no, event_id, name, data, created_by, request_id)
+     SELECT current_setting('app.tenant_id'), COALESCE(max(event_no), 0) + 1, $1, 'order.created', '{}', 'matrix-test', 'test'
+     FROM event_outbox WHERE org_id = current_setting('app.tenant_id')`,
+    [EVENT_ID],
+  ],
+];
+
 const QUESTIONS = [
   "monthly_revenue", "top_products", "best_customers", "revenue_by_category", "revenue_by_city",
   "average_order_value", "largest_orders", "slow_movers", "inactive_customers", "price_changes",
@@ -105,7 +116,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
 const COMPANY_TABLES = [
   "public.categories", "public.customers", "public.products", "public.orders", "public.order_items",
   "public.company_settings", "public.company_playbook", "public.policy_documents", "public.policy_passages",
-  "public.imports", "public.import_rows", "public.reports",
+  "public.imports", "public.import_rows", "public.reports", "public.event_outbox",
   "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
@@ -153,9 +164,11 @@ beforeAll(async () => {
     ...IMPORT_ROWS,
     // Company B's report (0015).
     ...REPORT_ROWS,
+    // Company B's event (0017).
+    ...EVENT_ROWS,
   ]);
   // The demo company's own policy document for the matrix, removed again at the end.
-  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [...POLICY_ROWS("Demo"), ...IMPORT_ROWS, ...REPORT_ROWS]);
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [...POLICY_ROWS("Demo"), ...IMPORT_ROWS, ...REPORT_ROWS, ...EVENT_ROWS]);
   // The demo company's settings row, so the matrix finds one of A's own rows in every table. It is
   // ordinary demo data and stays (the defaults, written once).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
@@ -183,13 +196,14 @@ afterAll(async () => {
   await asTenant(
     env.MIGRATION_DATABASE_URL,
     ORG_B,
-    ["reports", "policy_passages", "policy_documents", "company_playbook", "company_settings", "staging.flat_sales", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((table) => [
+    ["event_outbox", "reports", "policy_passages", "policy_documents", "company_playbook", "company_settings", "staging.flat_sales", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((table) => [
       `DELETE FROM ${table} WHERE org_id = $1`,
       [ORG_B],
     ]),
   );
   // The demo company's test document (its passage goes with it: ON DELETE CASCADE).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [
+    ["DELETE FROM event_outbox WHERE org_id = $1 AND event_id = $2", [DEMO_ORG, EVENT_ID]],
     ["DELETE FROM reports WHERE org_id = $1 AND report_id = $2", [DEMO_ORG, REPORT_ID]],
     ["DELETE FROM import_rows WHERE org_id = $1 AND import_id = $2", [DEMO_ORG, IMPORT_ID]],
     ["DELETE FROM imports WHERE org_id = $1 AND import_id = $2", [DEMO_ORG, IMPORT_ID]],

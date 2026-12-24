@@ -1,4 +1,5 @@
 import { forTenant } from "../db/database";
+import { recordEvents } from "../events/record";
 import type { TenantContext } from "../tenant";
 import { type CreatedOrder, type NewOrder, OrderProblem, findOrderByDraft, insertOrder } from "./create-order";
 
@@ -47,7 +48,10 @@ export async function saveOrder(tenant: TenantContext, order: OrderRequest, draf
         async (query) => {
           const earlier = draftId ? await findOrderByDraft(query, tenant.orgId, draftId) : null;
           if (earlier) return { order: earlier, alreadySaved: true };
-          return { order: await insertOrder(query, tenant.orgId, { ...order, orderDate }, draftId), alreadySaved: false };
+          const saved = await insertOrder(query, tenant.orgId, { ...order, orderDate }, draftId);
+          // In the same transaction, so an order and its events are saved together or not at all (step 15).
+          await recordEvents(query, tenant, { orderNumbers: [saved.orderNumber], created: saved });
+          return { order: saved, alreadySaved: false };
         },
         "write",
       );

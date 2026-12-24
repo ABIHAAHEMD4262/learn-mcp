@@ -40,7 +40,7 @@ const INSERT_ORDERS_SQL = `
   INSERT INTO orders (org_id, order_number, customer_id, order_date, import_id, import_row)
   SELECT $1, 'SO-' || lpad(number, greatest(5, length(number)), '0'), customer_id, order_date, $2, import_row
   FROM numbered
-  RETURNING order_id::text AS id, import_row`;
+  RETURNING order_id::text AS id, import_row, order_number`;
 
 // Each imported order has one line. Its price is the CSV's, or today's list price if that was empty.
 const INSERT_LINES_SQL = `
@@ -65,7 +65,8 @@ async function idsByName(query: Query, sql: string, orgId: string, names: string
   return found;
 }
 
-export async function saveRows(query: Query, orgId: string, importId: string, rows: ImportMessage["rows"]): Promise<void> {
+// Returns the numbers of the orders it saved.
+export async function saveRows(query: Query, orgId: string, importId: string, rows: ImportMessage["rows"]): Promise<string[]> {
   const done = new Set((await query<{ row_no: number }>(DONE_ROWS_SQL, [orgId, importId, rows.map((r) => r.row)])).map((r) => r.row_no));
 
   const failures: Failure[] = [];
@@ -92,8 +93,9 @@ export async function saveRows(query: Query, orgId: string, importId: string, ro
     else good.push({ ...r, customerId, productId });
   }
 
+  let orderNumbers: string[] = [];
   if (good.length > 0) {
-    const orders = await query<{ id: string; import_row: number }>(INSERT_ORDERS_SQL, [
+    const orders = await query<{ id: string; import_row: number; order_number: string }>(INSERT_ORDERS_SQL, [
       orgId, importId, good.map((r) => r.row), good.map((r) => r.customerId), good.map((r) => r.orderDate),
     ]);
     const orderIds = new Map(orders.map((o) => [o.import_row, o.id]));
@@ -102,8 +104,10 @@ export async function saveRows(query: Query, orgId: string, importId: string, ro
     ]);
     // An order without its line must never be saved: throwing undoes the whole message.
     if (orders.length !== good.length || lines.length !== good.length) throw new Error("Not every imported order was written.");
+    orderNumbers = orders.map((o) => o.order_number);
   }
   await recordResults(query, orgId, importId, [...good.map((r) => ({ row: r.row, reason: null })), ...failures]);
+  return orderNumbers;
 }
 
 // Records how rows ended. A row that already has a result keeps it.

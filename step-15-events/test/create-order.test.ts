@@ -50,7 +50,7 @@ afterAll(async () => {
   if (!env.MIGRATION_DATABASE_URL) return;
   // Children before parents, because of the foreign keys.
   await asOwner(
-    ["order_items", "orders", "products", "customers", "categories"].map((table) => [`DELETE FROM ${table} WHERE org_id = $1`, [ORG]]),
+    ["event_outbox", "order_items", "orders", "products", "customers", "categories"].map((table) => [`DELETE FROM ${table} WHERE org_id = $1`, [ORG]]),
   );
 });
 

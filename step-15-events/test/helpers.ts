@@ -83,6 +83,8 @@ async function send(token: string, method: string, params: Record<string, unknow
   if (method === "tools/call") headers["Mcp-Name"] = String(params.name);
   // ... and the resource's URI for resources/read (step 09: reading a widget).
   if (method === "resources/read") headers["Mcp-Name"] = String(params.uri);
+  // ... and the event's name for events/poll (step 15).
+  if (method.startsWith("events/") && params.name) headers["Mcp-Name"] = String(params.name);
   // ... and the task's ID for tasks/get and the like (step 14).
   if (method.startsWith("tasks/")) headers["Mcp-Name"] = String(params.taskId);
   return exports.default.fetch(

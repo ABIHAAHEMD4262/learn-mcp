@@ -66,7 +66,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
 // The tables that hold company rows (the same list in both databases).
 const COMPANY_TABLES = [
   "public.categories", "public.customers", "public.products", "public.orders", "public.order_items",
-  "public.company_settings", "public.company_playbook", "public.imports", "public.import_rows", "public.reports", "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
+  "public.company_settings", "public.company_playbook", "public.imports", "public.import_rows", "public.reports", "public.event_outbox", "staging.flat_sales", "staging.sales_1nf", "staging.orders_2nf", "staging.order_lines_2nf",
 ];
 
 let people: People;
@@ -260,7 +260,7 @@ describe("a query with its WHERE clause removed: row-level security still blocks
   // so the policies decide which rows exist. Every row it can see must be the caller's. (The
   // fixtures seed the five business tables, the settings and the flat sheet, so those must also
   // show the caller's own rows; the 1NF and 2NF staging copies hold only demo rows.)
-  const SEEDED = new Set(["public.categories", "public.customers", "public.products", "public.orders", "public.order_items", "public.company_settings", "public.company_playbook", "public.imports", "public.import_rows", "public.reports", "staging.flat_sales"]);
+  const SEEDED = new Set(["public.categories", "public.customers", "public.products", "public.orders", "public.order_items", "public.company_settings", "public.company_playbook", "public.imports", "public.import_rows", "public.reports", "public.event_outbox", "staging.flat_sales"]);
 
   it.each(COMPANY_TABLES)("%s: A, through forTenant, sees only A", async (table) => {
     const orgs = (await forTenant(contextFor(A, people.ada.userId), (q) => q<{ org_id: string }>(`SELECT DISTINCT org_id FROM ${table}`, []))).map((r) => r.org_id);

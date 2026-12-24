@@ -1,4 +1,5 @@
 import { type Query, forTenant } from "../db/database";
+import { recordEvents } from "../events/record";
 import { companyOf, recheckTenant } from "../tenant";
 import { ImportMessage } from "./message";
 import { recordResults, saveRows } from "./save-rows";
@@ -92,7 +93,9 @@ async function save(message: ImportMessage): Promise<void> {
           await query(REFUSE_SQL, [orgId, message.importId, reason]);
           return;
         }
-        await saveRows(query, orgId, message.importId, message.rows);
+        const orderNumbers = await saveRows(query, orgId, message.importId, message.rows);
+        // These orders can take a month to its sales target. They send no order.created events (step 15).
+        await recordEvents(query, message.tenant, { orderNumbers });
         await query(FINISH_SQL, [orgId, message.importId]);
       });
     } catch (error) {

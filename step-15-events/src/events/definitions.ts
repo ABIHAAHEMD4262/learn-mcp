@@ -24,7 +24,7 @@ export const OrderCreated = z.strictObject({
   currency: Currency,
 });
 
-// Fires when a new order takes its month's sales to the company's monthly target or above it. Once for
+// Fires when a new order takes its month's sales to the company's monthly target (in its playbook) or above it. Once for
 // each month and target: more orders in that month don't repeat it, but a new target can fire again.
 // The month is the one in the order's date, which can be earlier than today's.
 export const SalesThresholdReached = z.strictObject({

@@ -79,6 +79,13 @@ async function seedRows(c: Company): Promise<void> {
        VALUES ($1, $2, 'someone', 2026, 'published', jsonb_build_object('mark', $3::text), now(), now(), 'someone')`,
       [c.orgId, REPORT_ID, c.mark],
     ],
+    // Step 15: an event each, with the marker as its customer.
+    [
+      `INSERT INTO event_outbox (org_id, event_no, event_id, name, data, created_by, request_id)
+       VALUES ($1, 1, gen_random_uuid(), 'order.created',
+               jsonb_build_object('orderNumber', 'SO-1', 'customer', $2::text, 'total', 1, 'currency', 'USD'), 'someone', 'seed')`,
+      [c.orgId, c.mark],
+    ],
   ]);
 }
 
@@ -125,7 +132,7 @@ export async function tearDown(): Promise<void> {
     await asTenant(
       url,
       c.orgId,
-      ["reports", "company_playbook", "company_settings", "staging.flat_sales", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((table) => [
+      ["event_outbox", "reports", "company_playbook", "company_settings", "staging.flat_sales", "import_rows", "order_items", "orders", "imports", "products", "customers", "categories"].map((table) => [
         `DELETE FROM ${table} WHERE org_id = $1`,
         [c.orgId],
       ]),
