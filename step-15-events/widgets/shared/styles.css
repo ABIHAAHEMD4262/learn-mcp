@@ -1,0 +1,35 @@
+/* Shared look for every Stockroom widget. Colours and fonts come from the host's CSS variables
+   (set by useHostStyles), with plain fallbacks for a host that sends none. color-scheme lets the
+   browser draw form controls and scrollbars in the host's light or dark theme. */
+:root {
+  color-scheme: light dark;
+  --sr-bg: var(--color-background-primary, Canvas);
+  --sr-bg-muted: var(--color-background-secondary, color-mix(in srgb, CanvasText 6%, Canvas));
+  --sr-text: var(--color-text-primary, CanvasText);
+  --sr-text-muted: var(--color-text-secondary, color-mix(in srgb, CanvasText 65%, Canvas));
+  --sr-border: var(--color-border-primary, color-mix(in srgb, CanvasText 15%, Canvas));
+  --sr-accent: var(--color-ring-primary, #2563eb);
+  --sr-danger: var(--color-text-danger, #c62828);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  background: transparent;
+  color: var(--sr-text);
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.sr-muted {
+  color: var(--sr-text-muted);
+}
+
+.sr-error {
+  color: var(--sr-danger);
+}

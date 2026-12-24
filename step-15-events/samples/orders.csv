@@ -1,0 +1,13 @@
+customer,order_date,product,quantity,unit_price
+Bayview Deli,2026-11-02,Coffee beans (1 kg),4,20.00
+Greenleaf Market,2026-11-03,Paper cups (50),10,
+Harbor Hardware,2026-11-04,Wood screws (100),25,6.50
+orders@westfieldhome.example,2026-11-05,LED bulb (4 pack),6,
+Moonlight Bakery,2026-11-05,Cane sugar (2 kg),8,
+Summit Outfitters,2026-02-30,Steel shelf bracket,12,
+Riverbend Pharmacy,2026-11-09,Dish soap (1 L),lots,
+Pinecrest Supply Co.,2026-11-10,Printer paper (ream),30,7.49
+Lakeside Grocers,2026-11-11,Golden stapler,2,
+Copper Kettle Cafe,2026-11-12,Coffee beans (1 kg),3,$19
+Northgate Office Mart,2026-11-13,Shipping labels (100),15,
+Bayview Deli,2026-11-14,Paper towels (12 pack),5,17.25
