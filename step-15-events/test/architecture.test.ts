@@ -85,9 +85,10 @@ describe("per-user state", () => {
   it("only src/state/index.ts reaches the Durable Objects, by the tenant helper's name", () => {
     for (const [file, text] of Object.entries(SOURCES)) {
       if (file.endsWith("/src/state/index.ts")) continue;
-      expect(text, file).not.toMatch(/env\.USER_STATE|idFromName|getByName|idFromString|newUniqueId/);
+      expect(text, file).not.toMatch(/env\.(USER_STATE|COMPANY_EVENTS)|idFromName|getByName|idFromString|newUniqueId/);
     }
     expect(SOURCES["../src/state/index.ts"]).toContain("env.USER_STATE.getByName(tenantObjectName(tenant))");
+    expect(SOURCES["../src/state/index.ts"]).toContain('env.COMPANY_EVENTS.getByName(tenantObjectName(tenant, "company"))');
   });
 
   it("every tool opens the state of the tenant context from the token", () => {
@@ -112,6 +113,24 @@ describe("the import queue", () => {
     for (const [file, text] of Object.entries(TOOL_SOURCES)) {
       for (const match of text.matchAll(/(?:startImport|readImportStatus)\(([^,)]*)/g)) expect(match[1]?.trim(), file).toBe("tenant");
     }
+  });
+});
+
+describe("the events queue", () => {
+  const SOURCES = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+
+  it("only src/events/queue.ts sends to it, and only src/events/callback.ts calls an address an app gave us", () => {
+    for (const [file, text] of Object.entries(SOURCES)) {
+      if (!file.endsWith("/src/events/queue.ts")) expect(text, file).not.toMatch(/env\.EVENTS_QUEUE/);
+      if (file.includes("/src/events/") && !file.endsWith("/callback.ts")) expect(text, file).not.toMatch(/\bfetch\(/);
+    }
+  });
+
+  it("the event methods act for the tenant context from the token", () => {
+    const text = SOURCES["../src/events/protocol.ts"]!;
+    const calls = [...text.matchAll(/(?:await |\()(?:subscribe|unsubscribe|readEventsAfter)\(([^,)]*)/g)];
+    expect(calls).toHaveLength(3);
+    for (const match of calls) expect(match[1]?.trim()).toBe("tenant");
   });
 });
 

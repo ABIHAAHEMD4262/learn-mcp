@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { auth } from "./auth/auth";
 import { resolveTenant } from "./tenant";
 import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from "./auth/pages";
+import { consumeEvents } from "./events/deliver";
 import { consumeImports } from "./imports/consume";
 import { createServer } from "./server";
 
@@ -11,6 +12,8 @@ import { createServer } from "./server";
 // it (cloudflare.config.ts, exports). The /mcp handler below stays stateless: tools reach a user's
 // object through src/state/.
 export { UserState } from "./state/user-state";
+// Step 15: one per company, for its event subscriptions.
+export { CompanyEvents } from "./state/company-events";
 // Step 13: the report Workflow's class, for the same reason. It runs in this Worker, not in a request.
 export { GenerateSalesReport } from "./reports/workflow";
 
@@ -114,9 +117,11 @@ export default {
     return new Response("Not Found", { status: 404 });
   },
 
-  // Step 12: background work. Cloudflare calls this with messages from the import queue and its
-  // dead-letter queue. No user is waiting, and there is no token: see src/imports/consume.ts.
+  // Background work: messages from the import queue (step 12), the events queue (step 15), and their
+  // dead-letter queues. No user is waiting, and there is no token: see src/imports/consume.ts and
+  // src/events/deliver.ts.
   async queue(batch: MessageBatch): Promise<void> {
-    await consumeImports(batch);
+    if (/-events(-dlq)?$/.test(batch.queue)) await consumeEvents(batch);
+    else await consumeImports(batch);
   },
 } satisfies ExportedHandler<Env>;

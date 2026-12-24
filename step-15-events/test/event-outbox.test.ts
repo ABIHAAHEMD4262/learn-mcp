@@ -152,7 +152,7 @@ describe("events/list and events/poll", () => {
     const discover = (await rpc(anna.token, "server/discover")).result as unknown as { capabilities: { extensions: object } };
     expect(discover.capabilities.extensions).toHaveProperty(["io.modelcontextprotocol/events"]);
     const list = (await rpc(anna.token, "events/list")).result as unknown as { events: { name: string; delivery: string[] }[] };
-    expect(list.events.map((e) => [e.name, e.delivery])).toEqual([["order.created", ["poll"]], ["sales.threshold_reached", ["poll"]]]);
+    expect(list.events.map((e) => [e.name, e.delivery])).toEqual([["order.created", ["poll", "webhook"]], ["sales.threshold_reached", ["poll", "webhook"]]]);
   });
 
   it("starts from now, then gives each event once, in order, in pages", async () => {

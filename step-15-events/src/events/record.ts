@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS } from "../company/settings";
 import type { Query } from "../db/database";
 import type { z } from "zod";
 import type { TenantContext } from "../tenant";
+import { publishAfterCommit } from "./queue";
 import { EVENTS, type EventName, type OrderCreated, type SalesThresholdReached } from "./definitions";
 
 // Writes events into the outbox (db/migrations/0017). Everything here runs inside the caller's
@@ -67,7 +68,8 @@ export type NewOrders = {
   created?: { orderNumber: string; customer: string; total: number };
 };
 
-// Records what these new orders caused. Returns how many events were written.
+// Records what these new orders caused, and asks the queue to publish it after the COMMIT. Returns how
+// many events were written.
 export async function recordEvents(query: Query, cause: Cause, orders: NewOrders): Promise<number> {
   if (orders.orderNumbers.length === 0) return 0;
   await query(LOCK_SQL, [cause.orgId]);
@@ -88,5 +90,6 @@ export async function recordEvents(query: Query, cause: Cause, orders: NewOrders
       if (await addEvent(query, cause, "sales.threshold_reached", data)) written++;
     }
   }
+  if (written > 0) await publishAfterCommit(cause);
   return written;
 }

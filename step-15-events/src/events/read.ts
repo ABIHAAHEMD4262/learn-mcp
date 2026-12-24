@@ -60,3 +60,45 @@ export async function readEventsAfter(
     return { events, position, truncated: from > after, hasMore };
   });
 }
+
+const NEW_SQL = `
+  SELECT event_no, name FROM event_outbox WHERE org_id = $1 AND event_no > $2 ORDER BY event_no LIMIT $3`;
+
+// The numbers and names of all new events, whatever their kind. `upTo` is the last number read.
+export async function readNewEvents(tenant: Pick<TenantContext, "orgId" | "tier">, after: number, limit: number) {
+  const rows = await forTenant(tenant, (query) => query<{ event_no: string; name: string }>(NEW_SQL, [tenant.orgId, after, limit + 1]));
+  const events = rows.slice(0, limit).map((r) => ({ no: Number(r.event_no), name: r.name }));
+  return { events, upTo: events.at(-1)?.no ?? after, hasMore: rows.length > limit };
+}
+
+const ONE_SQL = `
+  SELECT event_no, event_id, name, data, occurred_at FROM event_outbox WHERE org_id = $1 AND event_no = $2`;
+
+export async function readEvent(tenant: Pick<TenantContext, "orgId" | "tier">, no: number): Promise<EventOccurrence | null> {
+  const [row] = await forTenant(tenant, (query) => query<Row>(ONE_SQL, [tenant.orgId, no]));
+  return row ? toStored(row).event : null;
+}
+
+// A new subscription can ask for past events, but for no more than this many: each one is a call to
+// the app. One that needs more can ask with events/poll.
+export const MAX_REPLAY = 100;
+
+const REPLAY_SQL = `
+  SELECT event_no FROM event_outbox WHERE org_id = $1 AND name = $2 ORDER BY event_no DESC OFFSET $3 LIMIT 1`;
+
+// The number after which a new subscription starts. Without a cursor: from now on.
+export async function startingPoint(
+  tenant: Pick<TenantContext, "orgId" | "tier">,
+  name: EventName,
+  after: number | null,
+  maxAgeMs: number | undefined,
+): Promise<{ position: number; truncated: boolean }> {
+  return forTenant(tenant, async (query) => {
+    const [row] = await query<{ last: string; too_old: string }>(POSITIONS_SQL, [tenant.orgId, maxAgeMs ?? null]);
+    const last = Number(row?.last ?? 0);
+    if (after === null || after > last) return { position: last, truncated: after !== null };
+    const [tooMany] = await query<{ event_no: string }>(REPLAY_SQL, [tenant.orgId, name, MAX_REPLAY]);
+    const position = Math.max(after, Number(row?.too_old ?? 0), Number(tooMany?.event_no ?? 0));
+    return { position, truncated: position > after };
+  });
+}

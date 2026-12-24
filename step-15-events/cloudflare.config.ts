@@ -101,6 +101,12 @@ export default defineConfig({
 			// Step 11: one UserState Durable Object per user per company (src/state/), in this same
 			// Worker. Only src/state/index.ts uses this binding.
 			USER_STATE: bindings.durableObject({ worker: "learn-mcp-step-15", exportName: "UserState" }),
+			// Step 15: one CompanyEvents Durable Object per company, with its event subscriptions. Only
+			// src/state/index.ts uses this binding.
+			COMPANY_EVENTS: bindings.durableObject({ worker: "learn-mcp-step-15", exportName: "CompanyEvents" }),
+			// Step 15: the events queue. Saving an order puts a message here, and this same Worker later
+			// calls the subscribers' apps. Only src/events/queue.ts uses this binding.
+			EVENTS_QUEUE: bindings.queue({ name: "learn-mcp-step-15-events" }),
 			// Step 12: the producer side of the import queue. bulk_import_orders puts batches of CSV rows
 			// here and answers at once; this same Worker saves them later (triggers, below).
 			// Made with `npx cf queues create --queue-name learn-mcp-step-15-order-imports`. The step number
@@ -120,6 +126,7 @@ export default defineConfig({
 		// change: the stored drafts belong to the class.
 		exports: {
 			UserState: exports.durableObject({ storage: "sqlite" }),
+			CompanyEvents: exports.durableObject({ storage: "sqlite" }),
 			// Step 13: the Workflow class (src/reports/workflow.ts). The step number is in the name because
 			// a Workflow's name belongs to one Worker in the account.
 			GenerateSalesReport: exports.workflow({ name: "learn-mcp-step-15-generate-sales-report" }),
@@ -152,6 +159,28 @@ export default defineConfig({
 				maxBatchTimeout: 5,
 				maxRetries: 20,
 				retryDelay: 600,
+				maxConcurrency: 1,
+			}),
+			// Step 15: the consumer of the events queue (src/events/deliver.ts).
+			triggers.queue({
+				name: "learn-mcp-step-15-events",
+				// Each message can be one call to someone else's app, which may take 5 seconds. They run
+				// side by side, so keep the group small.
+				maxBatchSize: 10,
+				maxBatchTimeout: 1,
+				// 5 tries in about 10 minutes. deliver.ts sets the wait before each one.
+				maxRetries: 4,
+				retryDelay: 15,
+				maxConcurrency: 2,
+				deadLetterQueue: "learn-mcp-step-15-events-dlq",
+			}),
+			// Every try failed: record that we gave up, so the subscription can move on.
+			triggers.queue({
+				name: "learn-mcp-step-15-events-dlq",
+				maxBatchSize: 10,
+				maxBatchTimeout: 5,
+				maxRetries: 5,
+				retryDelay: 60,
 				maxConcurrency: 1,
 			}),
 		],
