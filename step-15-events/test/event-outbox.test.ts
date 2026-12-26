@@ -193,6 +193,33 @@ describe("events/list and events/poll", () => {
   });
 });
 
+describe("list_recent_events, for apps without the extension", () => {
+  type Recent = { events: { eventId: string; name: string; data: Record<string, unknown> }[]; cursor: string; hasMore: boolean };
+  const recent = async (args: object = {}) => {
+    const reply = await call(anna.token, "list_recent_events", args as Record<string, unknown>);
+    expect(reply.result?.isError, JSON.stringify(reply)).toBeFalsy();
+    return { ...(reply.result!.structuredContent as unknown as Recent), text: reply.result!.content![0]!.text };
+  };
+
+  it("shows the latest first, then only what is new, with the same IDs as events/poll", async () => {
+    expect((await recent()).text).toBe("No events yet in this company.");
+    await setTarget(30);
+    for (const quantity of [1, 2]) await saveOrder(context(A, anna.userId), order(quantity)); // the second reaches 30
+    const first = await recent();
+    expect(first.events.map((e) => e.name)).toEqual(["sales.threshold_reached", "order.created", "order.created"]);
+    expect(first.text).toContain("sales for 2026-11 reached the target of 30.00 USD, with 30.00");
+    expect((await recent({ event: "order.created", limit: 1 })).events.map((e) => e.data.total)).toEqual([20]);
+    const polled = await poll(anna.token, { cursor: "0" });
+    expect(polled.events.map((e) => e.eventId)).toEqual(first.events.slice(1).map((e) => e.eventId).reverse());
+
+    expect((await recent({ after: first.cursor })).text).toBe("Nothing new since then.");
+    for (const quantity of [4, 5]) await saveOrder(context(A, anna.userId), order(quantity));
+    const page = await recent({ after: first.cursor, limit: 1 });
+    expect(page).toMatchObject({ hasMore: true, events: [{ data: { total: 40 } }] });
+    expect(await recent({ after: page.cursor, limit: 1 })).toMatchObject({ hasMore: false, events: [{ data: { total: 50 } }] });
+  });
+});
+
 describe("one company never sees another's events", () => {
   it("each company polls only its own, whatever the cursor", async () => {
     await saveOrder(context(A, anna.userId), order(1));

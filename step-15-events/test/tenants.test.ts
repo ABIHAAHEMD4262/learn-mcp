@@ -52,12 +52,13 @@ const REPORT_ROWS: [string, unknown[]][] = [
 
 // One event for each company in the matrix (0017), removed again at the end. It takes the next number.
 const EVENT_ID = crypto.randomUUID();
-const EVENT_ROWS: [string, unknown[]][] = [
+const EVENT_ROWS = (mark: string): [string, unknown[]][] => [
   [
     `INSERT INTO event_outbox (org_id, event_no, event_id, name, data, created_by, request_id)
-     SELECT current_setting('app.tenant_id'), COALESCE(max(event_no), 0) + 1, $1, 'order.created', '{}', 'matrix-test', 'test'
+     SELECT current_setting('app.tenant_id'), COALESCE(max(event_no), 0) + 1, $1, 'order.created',
+            jsonb_build_object('orderNumber', 'SO-1', 'customer', $2::text, 'total', 1, 'currency', 'USD'), 'matrix-test', 'test'
      FROM event_outbox WHERE org_id = current_setting('app.tenant_id')`,
-    [EVENT_ID],
+    [EVENT_ID, mark],
   ],
 ];
 
@@ -70,6 +71,7 @@ const COMPARISONS = ["customer_cities", "revenue_by_category", "product_prices"]
 // Every tool, with every set of arguments worth calling. Keep this in step with src/server.ts.
 const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   describe_schema: [{}],
+  list_recent_events: [{}, { event: "order.created", limit: 50 }, { after: "0", limit: 50 }],
   answer_business_question: QUESTIONS.map((question) => ({ question, limit: 20 })),
   compare_designs: COMPARISONS.map((comparison) => ({ comparison })),
   list_company_members: [{}],
@@ -165,10 +167,10 @@ beforeAll(async () => {
     // Company B's report (0015).
     ...REPORT_ROWS,
     // Company B's event (0017).
-    ...EVENT_ROWS,
+    ...EVENT_ROWS(MARK_B),
   ]);
   // The demo company's own policy document for the matrix, removed again at the end.
-  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [...POLICY_ROWS("Demo"), ...IMPORT_ROWS, ...REPORT_ROWS, ...EVENT_ROWS]);
+  await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [...POLICY_ROWS("Demo"), ...IMPORT_ROWS, ...REPORT_ROWS, ...EVENT_ROWS("Demo")]);
   // The demo company's settings row, so the matrix finds one of A's own rows in every table. It is
   // ordinary demo data and stays (the defaults, written once).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [["INSERT INTO company_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING", [DEMO_ORG]]]);
@@ -203,7 +205,8 @@ afterAll(async () => {
   );
   // The demo company's test document (its passage goes with it: ON DELETE CASCADE).
   await asTenant(env.MIGRATION_DATABASE_URL, DEMO_ORG, [
-    ["DELETE FROM event_outbox WHERE org_id = $1 AND event_id = $2", [DEMO_ORG, EVENT_ID]],
+    // By author, not by ID, so a row left by a run that broke off goes too.
+    ["DELETE FROM event_outbox WHERE org_id = $1 AND created_by = 'matrix-test'", [DEMO_ORG]],
     ["DELETE FROM reports WHERE org_id = $1 AND report_id = $2", [DEMO_ORG, REPORT_ID]],
     ["DELETE FROM import_rows WHERE org_id = $1 AND import_id = $2", [DEMO_ORG, IMPORT_ID]],
     ["DELETE FROM imports WHERE org_id = $1 AND import_id = $2", [DEMO_ORG, IMPORT_ID]],

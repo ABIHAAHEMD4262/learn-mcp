@@ -73,8 +73,9 @@ An event only says what happened. The skill `sales-event-follow-up` tells the mo
 
 The test `test/event-flow.test.ts` plays this example from the order to the finished report.
 
-## The three ways to deliver
+## The ways to deliver
 
 - **Poll** (`events/poll`): built. The app asks, and it remembers its own position.
 - **Webhook** (`events/subscribe`): built. ChatGPT uses this way.
+- **`list_recent_events`**: a normal tool with the same events, for apps that don't know Events. Claude uses this way today.
 - **Push** (`events/stream`): not built. It keeps a connection open all the time, and this server answers each request and then forgets it.

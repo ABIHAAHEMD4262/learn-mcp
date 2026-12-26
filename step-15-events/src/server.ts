@@ -13,6 +13,7 @@ import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
+import { registerListRecentEvents } from "./tools/list-recent-events";
 import { registerListOrders } from "./tools/list-orders";
 import { registerMemberTools } from "./tools/members";
 import { registerOpenOrderForm } from "./tools/open-order-form";
@@ -64,6 +65,8 @@ export function createServer(context: McpRequestContext): McpServer {
   registerReportTasks(server, tenant);
   // Step 15: what happened in the company, for clients with the Events extension.
   registerEvents(server, tenant);
+  // The same events as a plain tool, for every other client.
+  registerListRecentEvents(server, tenant);
   // An admin's approval, which the waiting Workflow run needs before it publishes.
   registerApproveReport(server, tenant);
   registerListCompanyMembers(server, tenant);

@@ -15,6 +15,8 @@ If you have already handled an event with the same `eventId`, ignore the copy.
 
 Before you start listening, settle one thing: what should happen when the event comes? For the monthly target, ask whether they want only the news, or the report started as well. What they say now counts as their word later.
 
+If this app can't receive events, say so. Offer to check with `list_recent_events` whenever the user asks, and pass the cursor from the last answer, so that you only get what is new. Never promise to tell them later by yourself.
+
 ## sales.threshold_reached
 
 1. Say it in one sentence: the month, its total, the target and the currency, all from the event.

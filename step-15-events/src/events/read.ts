@@ -102,3 +102,31 @@ export async function startingPoint(
     return { position, truncated: position > after };
   });
 }
+
+const RECENT_SQL = `
+  SELECT event_no, event_id, name, data, occurred_at FROM event_outbox
+  WHERE org_id = $1 AND ($2::text IS NULL OR name = $2) ORDER BY event_no DESC LIMIT $3`;
+
+const SINCE_SQL = `
+  SELECT event_no, event_id, name, data, occurred_at FROM event_outbox
+  WHERE org_id = $1 AND ($2::text IS NULL OR name = $2) AND event_no > $3 ORDER BY event_no LIMIT $4`;
+
+export type RecentEvents = { events: EventOccurrence[]; cursor: string; hasMore: boolean };
+
+// For list_recent_events. Without a position: the latest events, newest first. With one: what came after
+// it, oldest first, so that several calls in a row miss nothing.
+export async function readRecentEvents(tenant: TenantContext, name: EventName | null, after: number | null, limit: number): Promise<RecentEvents> {
+  return forTenant(tenant, async (query) => {
+    const [row] = await query<{ last: string }>(POSITIONS_SQL, [tenant.orgId, null]);
+    const last = Number(row?.last ?? 0);
+    if (after === null) {
+      const rows = await query<Row>(RECENT_SQL, [tenant.orgId, name, limit]);
+      return { events: rows.map((r) => toStored(r).event), cursor: String(Math.max(last, Number(rows[0]?.event_no ?? 0))), hasMore: false };
+    }
+    const rows = await query<Row>(SINCE_SQL, [tenant.orgId, name, after, limit + 1]);
+    const page = rows.slice(0, limit).map(toStored);
+    const hasMore = rows.length > limit;
+    const end = page.at(-1)?.no ?? 0;
+    return { events: page.map((e) => e.event), cursor: String(hasMore ? end : Math.max(last, end)), hasMore };
+  });
+}

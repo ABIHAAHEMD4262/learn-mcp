@@ -23,6 +23,7 @@ const DEMO_MARK = "Lakeside Grocers"; // a demo customer, in both databases
 // If a tool is added and not listed here, the first test fails, so no tool can skip this suite.
 const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   describe_schema: [{}],
+  list_recent_events: [{}, { event: "order.created", limit: 50 }, { after: "0", limit: 50 }],
   answer_business_question: ["monthly_revenue", "best_customers", "top_products", "largest_orders", "revenue_by_city"].map((question) => ({ question, limit: 20 })),
   compare_designs: ["customer_cities", "revenue_by_category", "product_prices"].map((comparison) => ({ comparison })),
   list_orders: [{}, { pageSize: 50 }, { customer: "zz" }, { product: "zz" }],
