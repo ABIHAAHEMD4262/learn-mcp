@@ -80,6 +80,14 @@ The test `test/event-flow.test.ts` plays this example from the order to the fini
 - **`list_recent_events`**: a normal tool with the same events, for apps that don't know Events. Claude and ChatGPT both used this way in my live test.
 - **Push** (`events/stream`): not built. It keeps a connection open all the time, and this server answers each request and then forgets it.
 
+## Tests
+
+There are 584 tests in 34 files, and all of them passed on 2026-12-26. They did not pass in one single run. The connection to Neon often dropped, so the files that use the database ran one at a time. Each file passed completely.
+
+- One test found a real mistake: `test/sales.test.ts` has a list of all the tools, and the new tool was missing in it. I added it, and the file passed.
+- The tests check that one company never gets another company's events: with `events/poll`, with a webhook and with `list_recent_events`.
+- They also check that a message that comes twice from the queue is not sent to the app a second time.
+
 ## Client support
 
 The official [client support matrix](https://modelcontextprotocol.io/extensions/client-matrix), read on 2026-12-24, says:
@@ -148,6 +156,10 @@ Inside the `step-15-events` folder. Secrets stay in `.dev.vars`, which is never 
 5. `node --env-file=.dev.vars scripts/connector-password.ts --target=step-15`
 6. `npm run deploy:first` the first time, then `npm run deploy`
 7. `node --env-file=.dev.vars scripts/seed-company.ts <company-id> --target=step-15`
+
+## Project defence
+
+Video: TODO (I will record it after step 21 and add the link here)
 
 ## Reflection
 
