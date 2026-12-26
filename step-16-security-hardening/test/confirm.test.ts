@@ -118,6 +118,10 @@ describe("an app with forms", () => {
     const { requestState } = await ask(admin);
     refused(await withForm(admin.token, "remove_member", { email: other.email }, { requestState, inputResponses: typed(other.email) }), NOT_VALID);
     refused(await withForm(admin.token, "invite_member", { email: victim.email }, { requestState, inputResponses: typed(victim.email) }), NOT_VALID);
+    // Only the tool's name differs here: the same person, company and input, and the real key.
+    const bind = () => boundTo(admin.context, "another_tool", { email: victim.email });
+    const forOther = await createRequestStateCodec({ key: env.CONFIRMATION_KEY, bind }).mint({ id: crypto.randomUUID(), via: "form" }, {} as ServerContext);
+    refused(await withForm(admin.token, "remove_member", { email: victim.email }, { requestState: forOther, inputResponses: typed(victim.email) }), NOT_VALID);
     expect(await isMember(other.userId, A)).toBe(true);
     await stillThere();
   });

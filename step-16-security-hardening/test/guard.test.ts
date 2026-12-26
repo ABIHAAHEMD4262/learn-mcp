@@ -1,5 +1,6 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
+import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { safeError } from "../src/guard/log";
 import { DATA_IN_DESCRIPTION, DATA_NOTE, oneLine, problemInInput } from "../src/guard/text";
@@ -7,7 +8,7 @@ import { getUserState } from "../src/state";
 import { READ_LIMITS } from "../src/state/user-state";
 import { type TenantContext, checkService } from "../src/tenant";
 import { tablesWritten } from "../src/tenant/service";
-import { type Reply, WITH_TASKS, addMember, call, callAndConfirm, createUser, ensureCompany, mintToken, rawRpc, rpc } from "./helpers";
+import { type Reply, WITH_TASKS, MCP_URL, addMember, call, callAndConfirm, createUser, ensureCompany, mintToken, rawRpc, rpc } from "./helpers";
 
 // Step 16, prompts 5 and 6: hidden characters, injected instructions, limits, the audit log and the
 // service identity. Nothing here needs Neon.
@@ -197,6 +198,62 @@ describe("error messages in the logs", () => {
         if (/\$\{(?!safeError)[^}]*error\b/.test(line) || /,\s*error\b/.test(line)) expect.fail(`${file}: ${line.trim()}`);
       }
     }
+  });
+});
+
+describe("secrets", () => {
+  it("never appear in a tool's description, answer or log, also when the database can't be reached", async () => {
+    const heard = (["log", "warn", "error", "info", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    // The worst kind of error: one whose message holds the connection string and a token.
+    const leaky = new Error(`failed: ${env.HYPERDRIVE.connectionString} Bearer ${admin.token}`);
+    vi.spyOn(Client.prototype, "connect").mockImplementation(() => Promise.reject(leaky));
+    const seen = [await rawRpc(admin.token, "tools/list")];
+    for (const [name, args] of [
+      ["list_orders", {}], ["get_sales_summary", { groupBy: "month" }], ["search_sales_policy", { question: "What is our discount?" }],
+      ["create_order", { customer: "Acme", items: [{ product: "Tea", quantity: 1 }] }], ["get_company_settings", {}], ["get_import_status", {}], ["get_report_status", {}],
+    ] as const) {
+      const text = await rawRpc(admin.token, "tools/call", { name, arguments: args });
+      expect(text, name).toContain("could not be reached");
+      seen.push(text);
+    }
+    const logs = heard.flatMap((spy) => spy.mock.calls).map((parts) => parts.map(String).join(" "));
+    // The error really was logged, so the check below isn't passing on an empty log.
+    expect(logs.join("\n")).toContain("[connection string removed]");
+    for (const secret of [env.HYPERDRIVE.connectionString, admin.token, env.BETTER_AUTH_SECRET, env.CONFIRMATION_KEY]) {
+      expect(secret.length).toBeGreaterThan(20);
+      expect([...seen, ...logs].join("\n")).not.toContain(secret);
+    }
+  });
+});
+
+describe("too much input", () => {
+  it("is refused before anything happens", async () => {
+    for (const [name, args] of [
+      ["add_to_draft", { customer: "x".repeat(201) }],
+      ["add_to_draft", { items: [{ product: "Tea", quantity: 1.5 }] }],
+      ["add_to_draft", { items: Array.from({ length: 51 }, (_, i) => ({ product: `P${i}`, quantity: 1 })) }],
+      ["bulk_import_orders", { csv: "x".repeat(100_001) }],
+      ["search_sales_policy", { question: "x".repeat(10_000) }],
+      ["list_orders", { pageSize: 5000 }],
+      ["update_company_settings", { currency: "DOLLARS" }],
+      ["get_report_status", { runId: "1 OR 1=1" }],
+    ] as const) {
+      const reply = await call(admin.token, name, args);
+      expect(reply.result?.isError ?? Boolean(reply.error), name).toBe(true);
+    }
+    expect((await call(admin.token, "view_draft")).result?.structuredContent).toEqual({ draft: null });
+  });
+});
+
+describe("a request from a website", () => {
+  const from = (origin?: string) =>
+    exports.default.fetch(new Request(MCP_URL, { method: "POST", headers: { Host: "localhost", "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${admin.token}`, ...(origin !== undefined && { Origin: origin }) }, body: "{}" }));
+
+  // createMcpHandler checks this by itself. The test makes sure that an upgrade never turns it off.
+  it("is refused with 403 when we don't know the website, even with a good token", async () => {
+    for (const origin of ["https://evil.example", "https://claude.ai.evil.example", "null", "not a url"]) expect((await from(origin)).status, origin).toBe(403);
+    // Claude and ChatGPT call from their own servers, which send no Origin.
+    expect((await from()).status).not.toBe(403);
   });
 });
 

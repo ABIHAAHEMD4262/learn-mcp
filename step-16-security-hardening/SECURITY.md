@@ -202,6 +202,8 @@ Other ways in: product names and descriptions, a person's own display name, a co
 
 All tests are in `test/`. Run them with `npm test`.
 
+**Are the tests real?** I had Claude break 11 of the guards on purpose, one at a time, in a copy. The tests noticed 10. The test for "a yes for another tool" was too weak, so it was made stronger. Now all 11 are noticed.
+
 | Risk | Fix | Test |
 | --- | --- | --- |
 | R1 No real "yes" | `src/confirm/`: nine tools first ask, with a form where the person types a word. The question is sealed. It is refused when it is missing, changed, expired, used twice, or from another person, company, tool or input. | `confirm.test.ts` (15 tests) |
@@ -209,14 +211,14 @@ All tests are in `test/`. Run them with `npm test`.
 | R3 No scopes | `src/auth/scopes.ts`: read, write and admin. Every tool names what it needs, and a missing scope gives a 403. | `scopes.test.ts` |
 | R4 A tricky app | The consent page shows which website the person returns to, and lets them untick what the app may do. Admin rights are off until the person ticks them. | `scopes.test.ts`; the page itself was checked by eye |
 | R5 Another company's data | It was already guarded. The confirmation is now tied to the company as well. | `tenancy/cross-tenant.test.ts`: guessed IDs, names, cursors and keys, and a query with its company filter removed; `tenancy/skills.test.ts`: answers are "private"; `confirm.test.ts`: a yes replayed from another company |
-| R6 Stolen or wrong token | The issuer, audience and expiry are checked. The raw token no longer reaches our tools. How long a token lives is written in our own code. | `auth.test.ts`: "/mcp authentication"; `scopes.test.ts` |
+| R6 Stolen or wrong token | The issuer, audience and expiry are checked. The raw token no longer reaches our tools. How long a token lives is written in our own code. The library refuses a request from an unknown website, even with a good token. | `auth.test.ts`: "/mcp authentication"; `scopes.test.ts`; `guard.test.ts`: "a request from a website" |
 | R7 Rights lost while work runs | Every write in the background checks the person again. Work with no person behind it runs as a service that may write only its own tables. | `import-consumer.test.ts` (removed, demoted); `report-workflow.test.ts` (starter removed, approver removed or demoted); `event-delivery.test.ts`; `guard.test.ts`: "work with no person behind it" |
 | R8 No record of who did what | `src/guard/log.ts`: one line for every tool call, also when it was refused. See section 7. | `guard.test.ts`: "the audit log" |
 | R9 Too many calls | For each person in each company, in any 60 seconds: 20 changes, 120 reads and 30 AI searches. | `guard.test.ts`: "the limits on reading"; `write-limit.test.ts` |
 | R10 A stranger takes an invitation | **Accepted**, see section 4. New: inviting someone now needs a confirmation too. | None for the accepted part |
-| R11 Secrets in logs | Every error goes through `safeError`, which takes out connection strings, tokens and emails. Section 6 says how to change each secret. | `guard.test.ts`: "error messages in the logs" |
+| R11 Secrets in logs | Every error goes through `safeError`, which takes out connection strings, tokens and emails. Section 6 says how to change each secret. | `guard.test.ts`: "error messages in the logs" and "secrets" |
 | R12 Webhook to a private address | It was already guarded. **One gap accepted**, see section 4. | `webhook-callback.test.ts` |
-| R13 Bad or huge input | One check for every tool: no hidden characters, and one line only, except for a CSV, a policy text and a question. | `guard.test.ts`: "hidden characters in the input" |
+| R13 Bad or huge input | One check for every tool: no hidden characters, and one line only, except for a CSV, a policy text and a question. | `guard.test.ts`: "hidden characters in the input" and "too much input" |
 
 ### What the confirmation is tied to
 

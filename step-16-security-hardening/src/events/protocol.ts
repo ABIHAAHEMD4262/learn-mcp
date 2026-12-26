@@ -127,7 +127,7 @@ export function registerEvents(server: McpServer, tenant: TenantContext): void {
     }
   });
 
-  server.server.setRequestHandler("events/unsubscribe", { params: UnsubscribeParams }, async (params) => {
+  server.server.setRequestHandler("events/unsubscribe", { params: UnsubscribeParams }, async (params, ctx) => {
     const name = knownEvent(params.name);
     checkArguments(params.arguments);
     let found: boolean;
@@ -137,6 +137,7 @@ export function registerEvents(server: McpServer, tenant: TenantContext): void {
       throw hidden(error, "The subscription could not be ended just now. Try again in a moment.");
     }
     if (!found) throw new ProtocolError(NOT_FOUND, "NotFound: you have no such subscription.", { kind: "subscription" });
+    audit(tenant, "events/unsubscribe", "ok", ctx.http?.authInfo?.clientId);
     return DONE;
   });
 }

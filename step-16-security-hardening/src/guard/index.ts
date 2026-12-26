@@ -16,7 +16,7 @@ import { DATA_IN_DESCRIPTION, asData, problemInInput } from "./text";
 // Tools whose results hold no text that people typed.
 const OUR_WORDS_ONLY = new Set([
   "describe_schema", "get_company_settings", "update_company_settings", "start_sales_report", "generate_sales_report",
-  "approve_report", "clear_draft", "invite_member", "remove_member",
+  "approve_report", "invite_member", "remove_member",
 ]);
 
 // These run an AI model on every call, which costs money, so their limit is lower.
