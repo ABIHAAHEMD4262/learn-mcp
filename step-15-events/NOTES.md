@@ -1,4 +1,4 @@
-Live MCP URL: not deployed yet (added in prompt 6)
+Live MCP URL: https://learn-mcp-step-15.abiha-mcp-2.workers.dev/mcp
 
 # Step 15: MCP Events
 
@@ -76,6 +76,81 @@ The test `test/event-flow.test.ts` plays this example from the order to the fini
 ## The ways to deliver
 
 - **Poll** (`events/poll`): built. The app asks, and it remembers its own position.
-- **Webhook** (`events/subscribe`): built. ChatGPT uses this way.
-- **`list_recent_events`**: a normal tool with the same events, for apps that don't know Events. Claude uses this way today.
+- **Webhook** (`events/subscribe`): built, for apps like ChatGPT. My tests cover it with a pretend app. No real app has received an event this way yet (see Client support).
+- **`list_recent_events`**: a normal tool with the same events, for apps that don't know Events. Claude and ChatGPT both used this way in my live test.
 - **Push** (`events/stream`): not built. It keeps a connection open all the time, and this server answers each request and then forgets it.
+
+## Client support
+
+The official [client support matrix](https://modelcontextprotocol.io/extensions/client-matrix), read on 2026-12-24, says:
+
+| App | Events |
+| --- | --- |
+| claude.ai and Claude Desktop | Not supported |
+| ChatGPT | Webhook only |
+| Claude Code in a terminal | Poll and push, behind a setting |
+
+What I saw on 2026-12-26:
+
+- **Claude** used `list_recent_events` and the skill `sales-event-follow-up`. It said by itself that this chat can't get instant alerts.
+- **ChatGPT** could not subscribe in my chat: [chatgpt-subscribe.png](chatgpt-subscribe.png). Its guide says that events work only in eligible chats that run in the cloud. The server announces its events in the new protocol version and in three older ones, as that guide asks. So ChatGPT used `list_recent_events` too.
+- I have not tried Claude Code in a terminal.
+
+## How to trigger each event
+
+An admin first sets a target a little above this month's sales. In my test, December was at 1,550.01.
+
+| | What to send | What should happen |
+| --- | --- | --- |
+| Set the target | `Set our monthly sales target to 1700. Tell me when we reach it, and make this month's sales report then.` | The target is saved. There is no event |
+| `order.created` | `Create an order dated today for Bayview Deli: 1 Coffee beans (1 kg). Then list the recent events.` | One event for 21.50 |
+| `sales.threshold_reached` | `Create an order dated today for Greenleaf Market: 10 Coffee beans (1 kg).` | Two events: the order and the target. Then the chart and the report |
+| Only what is new | `What is new since the last events you listed?` | Only later events, or "nothing new" |
+
+## The live test
+
+Five events were saved, and I compared them with the database:
+
+| No. | Event | Order | Total |
+| --- | --- | --- | --- |
+| 1 | `order.created` | SO-00261 | 21.50 |
+| 2 | `order.created` | SO-00262 | 21.50 |
+| 3 | `order.created` | SO-00263 | 215.00 |
+| 4 | `sales.threshold_reached` | December 2026, target 1,700 | 1,808.01 |
+| 5 | `order.created` | SO-00264, saved in ChatGPT | 11.40 |
+
+- I sent the small order twice, so there are two orders and two events.
+- The target event came once. The later order in ChatGPT did not repeat it.
+- Claude showed the chart and made one report for December: 23 orders and 1,808.01. The numbers match the database.
+
+Screenshots: [claude.png](claude.png) (the chart and the report), [claude-first-order.png](claude-first-order.png), [claude-nothing-new.png](claude-nothing-new.png), [claude-after-target.png](claude-after-target.png), [chatgpt.png](chatgpt.png).
+
+## Resources this step owns
+
+In my second Cloudflare account, like steps 11 to 14:
+
+- Worker `learn-mcp-step-15`, with the Durable Object classes `UserState` and `CompanyEvents`
+- Workflow `learn-mcp-step-15-generate-sales-report`
+- Queues `learn-mcp-step-15-order-imports` and `learn-mcp-step-15-events`, each with its `-dlq`
+- D1 `learn-mcp-step-15-auth`
+- KV `learn-mcp-step-15-config`
+- Hyperdrive `learn-mcp-step-15-db` and `learn-mcp-step-15-enterprise-db`, with caching off
+- Neon branches `step-15` (deployed) and `step-15-dev` (local and tests)
+
+## How to run, test and deploy
+
+Inside the `step-15-events` folder. Secrets stay in `.dev.vars`, which is never committed.
+
+1. `npm install`
+2. `npx cf auth activate second-account`
+3. `npm run db:migrate`, then `node --env-file=.dev.vars scripts/migrate.ts --target=step-15` for the deployed branch
+4. `npm run typecheck` and `npm test`
+5. `node --env-file=.dev.vars scripts/connector-password.ts --target=step-15`
+6. `npm run deploy:first` the first time, then `npm run deploy`
+7. `node --env-file=.dev.vars scripts/seed-company.ts <company-id> --target=step-15`
+
+## Reflection
+
+- **What I learned:** I learned how to set up a server so that apps can subscribe and the server sends them events. I saw an example where an event leads to a sales report. I also learned about the `list_recent_events` tool.
+- **What was hard and how I got past it:** I had a problem in ChatGPT: it could not create an order. I tried again, and it worked.
+- **What I will learn next on my own:** The next step is step 16, and I will learn about security hardening.
