@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead, canWrite } from "../auth/scopes";
+import { askFirst, confirmationToken, orQuestion } from "../confirm";
 import { OrderProblem } from "../sales/create-order";
 import { type SavedOrder, describeOrder, saveOrder, today } from "../sales/save-order";
 import { getUserState } from "../state";
@@ -88,6 +90,7 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
         "A quantity is the total wanted, not an amount to add, and 0 removes the product. Each user has one draft. It is still there in a new chat, and is cleared after 24 hours without a change. " +
         "Nothing is ordered until submit_draft. Names are checked against the company's customers and products only then, so use exact names. " +
         "If the user has already given and confirmed the whole order, use create_order instead.",
+      scopeChallenge: canWrite,
       inputSchema: AddToDraftInput,
       outputSchema: DraftOutput,
       // It replaces values in the user's own unfinished draft, never a business record, so it isn't
@@ -129,6 +132,7 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
       description:
         "Show the signed-in user's draft order: its customer, date and products. Use it before submit_draft, so the user can check the whole order, " +
         "and when the user asks about an order they were building. For saved orders use list_orders.",
+      scopeChallenge: canRead,
       inputSchema: z.object({}),
       outputSchema: DraftOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -152,15 +156,26 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
       title: "Clear the draft order",
       description:
         "Throw away the signed-in user's whole draft order. It can't be brought back. Only call this when the user has clearly asked to drop the draft. " +
-        "To remove one product, use add_to_draft with quantity 0. It never touches saved orders.",
-      inputSchema: z.object({}),
-      outputSchema: z.object({ cleared: z.boolean().describe("false when there was no draft to clear.") }),
+        "To remove one product, use add_to_draft with quantity 0. It never touches saved orders. The user is asked to confirm first.",
+      scopeChallenge: canWrite,
+      inputSchema: z.object({ confirmationToken }),
+      outputSchema: orQuestion(z.object({ cleared: z.boolean().describe("false when there was no draft to clear.") })),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async () => {
+    async ({ confirmationToken }, ctx) => {
       const refusal = await refuseOverLimit(tenant);
       if (refusal) return refusal;
       try {
+        // Asked about this very draft: if it changes before the yes arrives, that yes no longer counts.
+        const draft = await getUserState(tenant).viewDraft();
+        if (!draft) return toolResult("There was no draft order to clear.", { cleared: false });
+        const question = await askFirst(ctx, tenant, confirmationToken, {
+          tool: "clear_draft",
+          args: { draftId: draft.draftId, updatedAt: draft.updatedAt },
+          message: `This throws away your draft order (customer: ${draft.customer ?? "not chosen yet"}, products: ${draft.lines.length}). It can't be brought back.`,
+          word: "CLEAR",
+        });
+        if (question) return question;
         const { cleared, submitStarted } = await getUserState(tenant).clearDraft();
         const warning = submitStarted ? " A submit of it had started, so the order may already be saved: check list_orders before entering it again." : "";
         return toolResult(cleared ? `The draft order was cleared.${warning}` : "There was no draft order to clear.", { cleared });
@@ -178,6 +193,7 @@ export function registerDraftOrder(server: McpServer, tenant: TenantContext): vo
         "Save the signed-in user's draft as a real sales order, at the products' current list prices, then clear the draft. " +
         "Only call this after the user has seen the whole draft (view_draft) and clearly asked to submit it. " +
         "If it fails, the draft is kept. Calling it again after a failure is safe: one draft never becomes two orders.",
+      scopeChallenge: canWrite,
       inputSchema: z.object({}),
       outputSchema: SubmitDraftOutput,
       // It adds an order and never changes existing ones. Idempotent: one draft gives one order,

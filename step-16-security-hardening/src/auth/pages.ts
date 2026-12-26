@@ -155,16 +155,32 @@ document.getElementById("choose").addEventListener("submit", async (event) => {
 export function consentPage(): Response {
   return page(
     "Allow access?",
-    `<p><strong id="app-name">An app</strong> wants to read your Stockroom sales data in <strong id="company-name">your company</strong>.</p>
-<p class="muted">It will be able to: <span id="scopes"></span></p>
-<p class="muted">After you allow it, you'll return to <span id="return-host">the app</span>.</p>
+    `<p><strong id="app-name">An app</strong> wants to use Stockroom for you in <strong id="company-name">your company</strong>.</p>
+<p>After you allow it, you'll go to <strong id="return-host">an unknown website</strong>. Stop here if you don't know this website: an app can choose any name for itself.</p>
+<h2>What may it do?</h2>
+<div id="choices"></div>
+<p class="muted">It will also be able to: <span id="scopes"></span></p>
 <button id="allow" type="button">Allow</button>
 <button id="deny" type="button">Deny</button>`,
     `
 const params = new URLSearchParams(location.search);
+// The person's choice, for the scopes that matter (src/auth/scopes.ts). Reading is what the server is for, so
+// it can't be left out. The admin tools start unticked: most chats never need them.
+const choices = {
+  "sales:read": { text: "See orders, customers, products and reports", ticked: true, fixed: true },
+  "sales:write": { text: "Create orders and start reports", ticked: true },
+  "company:admin": { text: "Manage the company: people, settings, policies, imports and approvals. It works only if you are an admin.", ticked: false },
+};
+const asked = (params.get("scope") || "").split(" ").filter(Boolean);
+for (const scope of asked.filter((s) => Object.hasOwn(choices, s))) {
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", value: scope, checked: choices[scope].ticked, disabled: !!choices[scope].fixed });
+  const label = document.createElement("label");
+  label.append(box, " " + choices[scope].text);
+  document.getElementById("choices").append(label);
+}
 const describe = { openid: "know who you are", profile: "see your name", email: "see your email address", offline_access: "stay connected until you disconnect it" };
 document.getElementById("scopes").textContent =
-  (params.get("scope") || "").split(" ").filter(Boolean).map((s) => describe[s] || s).join(", ") || "use the server";
+  asked.filter((s) => !Object.hasOwn(choices, s)).map((s) => describe[s] || s).join(", ") || "nothing more";
 (async () => {
   try {
     // The app's name is self-chosen at registration, so we also show where you'll be sent back.
@@ -178,8 +194,13 @@ document.getElementById("scopes").textContent =
     if (company) document.getElementById("company-name").textContent = company.name;
   } catch (error) { showError(error.message); }
 })();
+// Better Auth refuses a scope the app didn't ask for, so this can only make the list shorter.
+function allowed() {
+  const no = [...document.querySelectorAll("#choices input:not(:checked)")].map((box) => box.value);
+  return asked.filter((s) => !no.includes(s)).join(" ");
+}
 async function answer(accept) {
-  try { follow(await call("POST", "/oauth2/consent", { accept }), accept ? "Allowed." : "Denied."); }
+  try { follow(await call("POST", "/oauth2/consent", accept ? { accept, scope: allowed() } : { accept }), accept ? "Allowed." : "Denied."); }
   catch (error) { showError(error.message); }
 }
 document.getElementById("allow").addEventListener("click", () => answer(true));

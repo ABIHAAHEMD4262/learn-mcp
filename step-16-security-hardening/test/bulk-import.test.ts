@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportMessage } from "../src/imports/message";
-import { type Reply, addMember, asTenant, call, createUser, ensureCompany, mintToken, rpc } from "./helpers";
+import { type Reply, addMember, asTenant, call, callAndConfirm, createUser, ensureCompany, mintToken, rpc } from "./helpers";
 
 // Step 12, prompt 4: bulk_import_orders, through /mcp, against step-16-dev. The queue itself is
 // replaced here, so each test can look at exactly what was sent, and nothing is processed.
@@ -52,7 +52,7 @@ const textOf = (reply: Reply) => JSON.stringify(reply.result?.content ?? reply.e
 
 describe("bulk_import_orders", () => {
   it("records the import, queues its rows 50 to a message in the tenant envelope, and answers with the ID", async () => {
-    const reply = await call(admin.token, "bulk_import_orders", { csv: csvOf(120) });
+    const reply = await callAndConfirm(admin.token, "bulk_import_orders", { csv: csvOf(120) });
     expect(reply.result?.isError, textOf(reply)).toBeFalsy();
     const importId = reply.result?.structuredContent?.importId as string;
     expect(reply.result?.structuredContent).toEqual({ importId, rowsQueued: 120, status: "running" });
@@ -76,7 +76,7 @@ describe("bulk_import_orders", () => {
   const fullOf = (letter: string) => `${HEADER}\n${`${letter.repeat(40)},2025-01-02,${letter.repeat(40)},1,\n`.repeat(1000)}`;
 
   it("the biggest ordinary import fits the queue's limits: 128 KB a message, 256 KB a call", async () => {
-    const reply = await call(admin.token, "bulk_import_orders", { csv: fullOf("x") });
+    const reply = await callAndConfirm(admin.token, "bulk_import_orders", { csv: fullOf("x") });
     expect(reply.result?.isError, textOf(reply)).toBeFalsy();
     const sizes = sent[0]!.map((m) => new TextEncoder().encode(JSON.stringify(m)).length);
     expect(Math.max(...sizes)).toBeLessThan(128_000);
@@ -85,7 +85,7 @@ describe("bulk_import_orders", () => {
 
   it("refuses a file that would grow past the queue's limit, before recording anything", async () => {
     // A backslash takes two bytes once a message is written as JSON.
-    const reply = await call(admin.token, "bulk_import_orders", { csv: fullOf("\\") });
+    const reply = await callAndConfirm(admin.token, "bulk_import_orders", { csv: fullOf("\\") });
     expect(reply.result?.isError).toBe(true);
     expect(textOf(reply)).toContain("Split the file in two");
     expect(sent).toEqual([]);
@@ -93,7 +93,7 @@ describe("bulk_import_orders", () => {
   });
 
   it("refuses a member who isn't an admin: nothing recorded, nothing queued", async () => {
-    const reply = await call(member.token, "bulk_import_orders", { csv: csvOf(1) });
+    const reply = await callAndConfirm(member.token, "bulk_import_orders", { csv: csvOf(1) });
     expect(reply.result?.isError).toBe(true);
     expect(textOf(reply)).toContain("only company admins");
     expect(sent).toEqual([]);
@@ -102,7 +102,7 @@ describe("bulk_import_orders", () => {
 
   it("refuses a bad file with a clear message: nothing recorded, nothing queued", async () => {
     for (const csv of ["customer,product\nAcme,Tea", `${HEADER},company\nAcme,2025-01-02,Tea,1,,Other`, HEADER]) {
-      const reply = await call(admin.token, "bulk_import_orders", { csv });
+      const reply = await callAndConfirm(admin.token, "bulk_import_orders", { csv });
       expect(reply.result?.isError, csv).toBe(true);
       expect(textOf(reply)).toContain("Nothing was imported");
     }
@@ -112,7 +112,7 @@ describe("bulk_import_orders", () => {
 
   it("marks the import failed when the queue can't be reached, so nobody waits for it", async () => {
     vi.spyOn(env.ORDER_IMPORTS, "sendBatch").mockRejectedValue(new Error("queue down"));
-    const reply = await call(admin.token, "bulk_import_orders", { csv: csvOf(1) });
+    const reply = await callAndConfirm(admin.token, "bulk_import_orders", { csv: csvOf(1) });
     expect(reply.result?.isError).toBe(true);
     expect(textOf(reply)).toContain("nothing was imported");
     expect(await imports()).toMatchObject([{ status: "failed", status_reason: expect.stringContaining("queue") }]);

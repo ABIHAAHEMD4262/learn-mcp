@@ -4,7 +4,9 @@ import monthlySalesReview from "../../skills/monthly-sales-review/SKILL.md?raw";
 import salesEventFollowUp from "../../skills/sales-event-follow-up/SKILL.md?raw";
 import { getPlaybook } from "../company/playbook";
 import type { TenantContext } from "../tenant";
+import { checkReadLimit } from "../tools/write-limit";
 import { PLAYBOOK_SKILL, renderPlaybook } from "./playbook";
+import { safeError } from "../guard/log";
 
 // Step 10: the skills this server offers, through the Skills over MCP extension.
 //
@@ -34,12 +36,13 @@ const SHARED: LoadedSkill[] = [
 
 // The caller's company's playbook, read fresh from Neon, or undefined if it hasn't written one.
 async function loadPlaybook(tenant: TenantContext): Promise<LoadedSkill | undefined> {
+  await checkReadLimit(tenant);
   try {
     const playbook = await getPlaybook(tenant);
     return playbook ? { name: PLAYBOOK_SKILL, uri: uriOf(PLAYBOOK_SKILL), text: renderPlaybook(playbook) } : undefined;
   } catch (error) {
     // The name of the problem goes to the logs; the caller gets a message without internal details.
-    console.error(`playbook error: ${error instanceof Error ? error.name : "unknown error"}`);
+    console.error(`playbook error: ${safeError(error)}`);
     throw new ProtocolError(
       ProtocolErrorCode.InternalError,
       "Your company's playbook could not be read. This is usually temporary: wait a moment and try again.",

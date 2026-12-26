@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import { type Period, reportName } from "../reports/period";
 import { type ReportStatus, readReportStatus } from "../reports/status";
 import type { SalesReport } from "../reports/totals";
@@ -103,6 +104,8 @@ export function registerGetReportStatus(server: McpServer, tenant: TenantContext
         "Use it after starting a report, or when the user asks whether a report is ready or what it says. While the status is running, wait about 10 seconds between checks. " +
         "The user can see reports they started and published ones; admins can see all of the company's. Amounts are in the company's currency, which get_company_settings gives. " +
         "Use the totals it returns: don't add them up yourself.",
+      // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
+      ...{ scopeChallenge: canRead },
       inputSchema: Input,
       outputSchema: Output,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

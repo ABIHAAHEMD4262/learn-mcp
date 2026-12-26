@@ -5,7 +5,7 @@ import { settingsKey } from "../../src/company/settings";
 import { forTenant } from "../../src/db/database";
 import { encodeCursor } from "../../src/sales/orders";
 import { tenantKey } from "../../src/tenant";
-import { type Reply, asTenant, call, mintToken, rpc } from "../helpers";
+import { type Reply, asTenant, call, callAndConfirm, mintToken, rpc } from "../helpers";
 import { A, B, type People, contextFor, customer, product, setUp, tearDown } from "./fixtures";
 
 // Step 07, prompt 7: the cross-tenant suite (book lessons 18.13 and 19.12).
@@ -290,15 +290,15 @@ describe("switching company, and access after removal", () => {
   });
 
   it("A's admin can't change B's settings or remove B's people", async () => {
-    ok(await call(people.ada.token, "update_company_settings", { currency: "EUR" }), "A changes its own");
+    ok(await callAndConfirm(people.ada.token, "update_company_settings", { currency: "EUR" }), "A changes its own");
     expect(JSON.parse(ok(await call(people.ben.token, "get_company_settings"), "B")).structuredContent).toMatchObject({ currency: "JPY" });
-    expect(refused(await call(people.ada.token, "remove_member", { email: people.ben.email }), "remove Ben")).toMatch(/No one with the email/);
+    expect(refused(await callAndConfirm(people.ada.token, "remove_member", { email: people.ben.email }), "remove Ben")).toMatch(/No one with the email/);
     expect(await statusFor(people.ben.token)).toBe(200);
   });
 
   it("after B removes Cara, her B token gets 403 at once, and her A token still works", async () => {
     expect(await statusFor(people.cara.tokenB)).toBe(200);
-    ok(await call(people.ben.token, "remove_member", { email: people.cara.email }), "Ben removes Cara");
+    ok(await callAndConfirm(people.ben.token, "remove_member", { email: people.cara.email }), "Ben removes Cara");
     expect(await statusFor(people.cara.tokenB)).toBe(403);
     expect(await statusFor(people.cara.tokenA)).toBe(200);
     expect(ok(await call(people.cara.tokenA, "list_orders", {}), "Cara in A")).not.toContain(B.mark);

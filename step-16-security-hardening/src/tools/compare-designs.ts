@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { databaseUnavailable, toolResult } from "./result";
@@ -143,6 +144,7 @@ export function registerCompareDesigns(server: McpServer, tenant: TenantContext)
       title: "Compare the flat and normalized designs",
       description:
         "Run the same question against the original flat sales spreadsheet and the normalized tables, for the signed-in user's company, and explain every difference. Use this when the user asks why the database is designed this way, why the old spreadsheet gave wrong or contradictory answers (for example a customer with two cities), or what normalization fixed.",
+      scopeChallenge: canRead,
       inputSchema: CompareInput,
       outputSchema: CompareOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

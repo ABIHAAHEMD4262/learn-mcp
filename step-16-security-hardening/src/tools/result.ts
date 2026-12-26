@@ -1,4 +1,5 @@
 import { TenantRoutingError } from "../tenant/router";
+import { safeError } from "../guard/log";
 
 // Builds a successful tool result in one consistent shape for every tool:
 //  1. a short summary written for people, which the model can repeat to the user;
@@ -25,7 +26,7 @@ export function toolError(message: string) {
 
 // For when the user's Durable Object (src/state/) can't be reached.
 export function stateUnavailable(error: unknown, whatHappened: string) {
-  console.error(`user state error: ${error instanceof Error ? `${error.name}: ${error.message}` : "unknown error"}`);
+  console.error(`user state error: ${safeError(error)}`);
   return toolError(`The server's store for drafts and limits could not be reached: ${whatHappened}. This is usually temporary: wait a moment and try again.`);
 }
 
@@ -36,13 +37,12 @@ export function stateUnavailable(error: unknown, whatHappened: string) {
 export function databaseUnavailable(error: unknown, whatHappened: string) {
   // A company whose own database isn't set up is not a temporary problem, and retrying won't help.
   if (error instanceof TenantRoutingError) {
-    console.error(`routing error: ${error.message}`);
+    console.error(`routing error: ${safeError(error)}`);
     return toolError(
       `Your company's database isn't set up yet, so ${whatHappened}. Retrying won't help: ask your Stockroom administrator to finish setting up your company.`,
     );
   }
-  const reason = error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
-  console.error(`database error: ${reason.replace(/postgres(ql)?:\/\/\S+/gi, "[connection string removed]")}`);
+  console.error(`database error: ${safeError(error)}`);
   return toolError(
     `The sales database could not be reached, so ${whatHappened}. This is usually temporary: wait a moment and try again.`,
   );

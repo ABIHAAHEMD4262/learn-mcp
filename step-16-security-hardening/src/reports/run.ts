@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { forTenant } from "../db/database";
 import type { TenantContext } from "../tenant";
+import { safeError } from "../guard/log";
 
 // The Workflow run behind a report (step 14): has it died, and stop it. The report's row in Neon is what
 // tasks and tools read, but a run that died could not write that down. Asking the run itself catches it.
@@ -12,7 +13,7 @@ export async function runHasDied(reportId: string): Promise<boolean> {
     return status === "errored" || status === "terminated";
   } catch (error) {
     // Not knowing isn't dying: the row's own word stands, and the next check asks again.
-    console.error(`workflow status error: ${error instanceof Error ? error.message : "unknown error"}`);
+    console.error(`workflow status error: ${safeError(error)}`);
     return false;
   }
 }
@@ -44,6 +45,6 @@ export async function cancelReport(tenant: TenantContext, reportId: string): Pro
   } catch (error) {
     // The run had already ended, or Cloudflare could not be reached. Nothing is lost: the run looks at
     // the row in every step, and stops by itself when it finds the report cancelled.
-    console.error(`workflow terminate error: ${error instanceof Error ? error.message : "unknown error"}`);
+    console.error(`workflow terminate error: ${safeError(error)}`);
   }
 }

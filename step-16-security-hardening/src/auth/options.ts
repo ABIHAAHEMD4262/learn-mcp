@@ -2,6 +2,7 @@ import { mcp } from "@better-auth/mcp";
 import type { BetterAuthOptions } from "better-auth";
 import { APIError } from "better-auth/api";
 import { jwt, organization } from "better-auth/plugins";
+import { SIGN_IN_SCOPES, TOOL_SCOPES } from "./scopes";
 
 // Better Auth's settings, kept apart from the Worker so two callers can share them:
 // - src/auth/auth.ts builds the real auth instance on the D1 binding;
@@ -123,6 +124,14 @@ export function buildAuthOptions({ database, baseURL, secret, companyIdsFor }: A
         // Only the grants a person signing in needs. client_credentials (a machine acting with
         // no user behind it) is left out, so every token belongs to a signed-in user.
         grantTypes: ["authorization_code", "refresh_token"],
+
+        // What an app can ask for (step 16, ./scopes.ts). Nothing outside this list is ever granted.
+        scopes: [...SIGN_IN_SCOPES, ...TOOL_SCOPES],
+
+        // In seconds. The same as the library's defaults today, but written here so that an upgrade can't
+        // make them longer without us noticing. A stolen access token is useless after an hour.
+        accessTokenExpiresIn: 60 * 60,
+        refreshTokenExpiresIn: 60 * 60 * 24 * 30,
 
         // The company picker. After sign-in, and before consent, the user chooses which
         // company this connection works in. That choice ends up in the token.

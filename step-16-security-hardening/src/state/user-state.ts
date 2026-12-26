@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 
 // UserState: one Durable Object per signed-in user per company (step 11). It holds the small,
-// short-lived state that must be exact: the draft order being built over several tool calls, and the
-// count behind the write limit. Finished orders are business records and live
+// short-lived state that must be exact: the draft order being built over several tool calls, the count
+// behind the write limit, and which confirmations were already used (step 16). Finished orders are business records and live
 // in Neon, never here.
 //
 // Every call for one user reaches the same object, and it runs one piece of synchronous code at a
@@ -17,6 +17,11 @@ import { DurableObject } from "cloudflare:workers";
 
 // The write limit: at most this many write-tool calls per user in any stretch of this length.
 export const WRITE_LIMIT = { calls: 20, windowMs: 60_000 };
+
+// Reading has limits too (step 16). A person who asks and reads never gets near them; a loop does.
+// "search" is lower, because each search runs an AI model.
+export const READ_LIMITS = { read: { calls: 120, windowMs: 60_000 }, search: { calls: 30, windowMs: 60_000 } };
+export type ReadKind = keyof typeof READ_LIMITS;
 
 export type WriteCount = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
@@ -75,6 +80,14 @@ export class UserState extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS write_calls (
         called_at INTEGER NOT NULL                           -- one row per write in the last minute
       );
+      CREATE TABLE IF NOT EXISTS read_calls (
+        kind      TEXT    NOT NULL,                          -- read or search
+        called_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS used_confirmations (
+        id         TEXT    PRIMARY KEY,
+        forget_at  INTEGER NOT NULL                          -- the confirmation has expired by then
+      );
     `);
   }
 
@@ -98,6 +111,33 @@ export class UserState extends DurableObject<Env> {
     }
     sql.exec("INSERT INTO write_calls (called_at) VALUES (?)", now);
     return { allowed: true };
+  }
+
+  // The same for a tool that only reads. The two counts are separate, so reading a lot never stops a
+  // person from saving something.
+  countRead(kind: ReadKind): WriteCount {
+    const sql = this.ctx.storage.sql;
+    const { calls, windowMs } = READ_LIMITS[kind];
+    const now = Date.now();
+    sql.exec("DELETE FROM read_calls WHERE kind = ? AND called_at <= ?", kind, now - windowMs);
+    const { used, oldest } = sql
+      .exec<{ used: number; oldest: number | null }>("SELECT count(*) AS used, min(called_at) AS oldest FROM read_calls WHERE kind = ?", kind)
+      .one();
+    if (used >= calls && oldest !== null) return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now) / 1000)) };
+    sql.exec("INSERT INTO read_calls (kind, called_at) VALUES (?, ?)", kind, now);
+    return { allowed: true };
+  }
+
+  // Uses up one confirmation. The answer is true once, and false every time after that. Like
+  // countWrite, it has no `await`, so two calls at the same moment can't both get true.
+  useConfirmation(id: string, lifetimeMs: number): boolean {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    // An expired confirmation is refused by its seal, so it need not be remembered.
+    sql.exec("DELETE FROM used_confirmations WHERE forget_at <= ?", now);
+    if (sql.exec("SELECT 1 FROM used_confirmations WHERE id = ?", id).toArray().length > 0) return false;
+    sql.exec("INSERT INTO used_confirmations (id, forget_at) VALUES (?, ?)", id, now + lifetimeMs);
+    return true;
   }
 
   // The current draft, or null if there isn't one.

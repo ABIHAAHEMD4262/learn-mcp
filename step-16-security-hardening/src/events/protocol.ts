@@ -4,6 +4,8 @@ import type { TenantContext } from "../tenant";
 import { EVENTS, EventArguments, type EventName, describeEvents } from "./definitions";
 import { readEventsAfter } from "./read";
 import { subscribe, unsubscribe } from "./subscribe";
+import { audit, safeError } from "../guard/log";
+import { checkReadLimit } from "../tools/write-limit";
 
 // Step 15: the MCP Events extension. https://github.com/modelcontextprotocol/ext-events
 // The SDK we use has no server side for it, so its methods are written here, like Tasks in step 14.
@@ -76,7 +78,7 @@ function parseCursor(cursor: string | null | undefined): number | null {
 // logs, and the app gets no internal details.
 function hidden(error: unknown, message: string): ProtocolError {
   if (error instanceof ProtocolError) return error;
-  console.error(`events error: ${error instanceof Error ? error.name : "unknown error"}`);
+  console.error(`events error: ${safeError(error)}`);
   return new ProtocolError(ProtocolErrorCode.InternalError, message);
 }
 
@@ -93,6 +95,7 @@ export function registerEvents(server: McpServer, tenant: TenantContext): void {
     const name = knownEvent(params.name);
     checkArguments(params.arguments);
     const after = parseCursor(params.cursor);
+    await checkReadLimit(tenant);
     try {
       const page = await readEventsAfter(tenant, name, after, { limit: Math.min(params.maxEvents ?? MAX_EVENTS, MAX_EVENTS), maxAgeMs: params.maxAgeMs });
       return {
@@ -108,14 +111,17 @@ export function registerEvents(server: McpServer, tenant: TenantContext): void {
     }
   });
 
-  server.server.setRequestHandler("events/subscribe", { params: SubscribeParams }, async (params) => {
+  server.server.setRequestHandler("events/subscribe", { params: SubscribeParams }, async (params, ctx) => {
     const name = knownEvent(params.name);
     checkArguments(params.arguments);
     const { mode, url, secret } = params.delivery;
     if (mode !== "webhook") throw new ProtocolError(UNSUPPORTED, "Unsupported: subscribe only for webhook delivery. To poll, call events/poll.", { feature: "deliveryMode", value: mode });
     const after = parseCursor(params.cursor);
+    await checkReadLimit(tenant);
     try {
-      return { ...DONE, ...(await subscribe(tenant, { name, url, secret, after, maxAgeMs: params.maxAgeMs, ttlMs: params.ttlMs })) };
+      const subscription = await subscribe(tenant, { name, url, secret, after, maxAgeMs: params.maxAgeMs, ttlMs: params.ttlMs });
+      audit(tenant, "events/subscribe", "ok", ctx.http?.authInfo?.clientId);
+      return { ...DONE, ...subscription };
     } catch (error) {
       throw hidden(error, "The subscription could not be saved just now. Try again in a moment.");
     }

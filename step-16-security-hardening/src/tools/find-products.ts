@@ -1,11 +1,13 @@
 import { env } from "cloudflare:workers";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { MIN_SIMILARITY, embed, toVectorLiteral } from "../search/embed";
 import { PRODUCT_SEARCH_SQL, type ProductRow, round3 } from "../search/queries";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { safeError } from "../guard/log";
 
 // Step 08: find the company's products by what they are for, not by their exact name
 // ("something to wipe a table" finds the all-purpose cleaner). Same steps as search_sales_policy:
@@ -54,6 +56,7 @@ export function registerFindProducts(server: McpServer, tenant: TenantContext): 
         "Find products in the signed-in user's company's products by what they are for, using the meaning of their descriptions, not their exact names. " +
         "Recommend only products this returns, by their exact name and list price, and say which description made it a match. " +
         "If products is empty, say the company sells nothing close enough; don't suggest products from general knowledge.",
+      scopeChallenge: canRead,
       inputSchema: Input,
       outputSchema: Output,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -66,7 +69,7 @@ export function registerFindProducts(server: McpServer, tenant: TenantContext): 
         model = result.model;
         vector = result.vectors[0]!;
       } catch (error) {
-        console.error(`embedding error: ${error instanceof Error ? error.message : "unknown error"}`);
+        console.error(`embedding error: ${safeError(error)}`);
         return toolError("The search service could not read the request right now. This is usually temporary: wait a moment and try again.");
       }
       const minimumSimilarity = MIN_SIMILARITY[model] ?? 1;

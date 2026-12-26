@@ -11,6 +11,9 @@ import { companyIdsFor } from "../src/auth/companies";
 export const MCP_URL = "http://localhost/mcp";
 export const ISSUER = "http://localhost/api/auth";
 
+// What a person allows who ticks every box on the consent page.
+export const ALL_SCOPES = "openid sales:read sales:write company:admin";
+
 export type TestUser = { userId: string; orgId: string };
 
 // Signs up a user through Better Auth (which also creates their personal company) and returns
@@ -29,7 +32,7 @@ export async function mintToken(claims: Record<string, unknown>): Promise<string
   const now = Math.floor(Date.now() / 1000);
   const { token } = await auth.api.signJWT({
     body: {
-      payload: { iss: ISSUER, aud: MCP_URL, azp: "test-client", scope: "openid", iat: now, exp: now + 300, ...claims },
+      payload: { iss: ISSUER, aud: MCP_URL, azp: "test-client", scope: ALL_SCOPES, iat: now, exp: now + 300, ...claims },
     },
   });
   return token;
@@ -111,6 +114,14 @@ export async function rpc(token: string, method: string, params: Record<string, 
 
 export const call = (token: string, name: string, args: Record<string, unknown> = {}) =>
   rpc(token, "tools/call", { name, arguments: args });
+
+// Calls a tool that asks for confirmation first (step 16), says yes, and returns the final answer. A call
+// that is refused before the question returns that refusal.
+export async function callAndConfirm(token: string, name: string, args: Record<string, unknown> = {}): Promise<Reply> {
+  const asked = await call(token, name, args);
+  const confirmationToken = asked.result?.structuredContent?.confirmationToken;
+  return confirmationToken === undefined ? asked : call(token, name, { ...args, confirmationToken });
+}
 
 // Makes a company with a fixed ID in the test D1, such as the "demo" company that owns the
 // sample sales in Neon, so a test user can join it with addMember.

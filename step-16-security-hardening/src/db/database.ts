@@ -1,5 +1,6 @@
 import { Client } from "pg";
-import type { TenantContext } from "../tenant";
+import { type ServiceContext, type TenantContext, checkService } from "../tenant";
+import { safeError } from "../guard/log";
 import { connectionStringFor } from "../tenant/router";
 
 // The business database: Neon Postgres, reached through Cloudflare Hyperdrive (step 06).
@@ -24,6 +25,17 @@ const QUERY_TIMEOUT_MS = 8000;
 // Opens one connection for one piece of work, and always closes it. Nothing is kept between
 // requests (book lesson 17.4): the pool lives in Hyperdrive, not in the Worker's memory.
 async function withClient<T>(connectionString: string, work: (client: Client) => Promise<T>): Promise<T> {
+  const client = await connect(connectionString);
+  try {
+    return await work(client);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+// One more try when the connection can't be made. Nothing has run yet, so trying again is always safe. A
+// connection that breaks later is never retried here: a write may already have gone through.
+async function connect(connectionString: string, triesLeft = 2): Promise<Client> {
   const client = new Client({
     connectionString,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
@@ -32,12 +44,14 @@ async function withClient<T>(connectionString: string, work: (client: Client) =>
   // A dropped connection emits "error" on the Client. Without a listener that is an unhandled
   // error that crashes the request; with one, it is logged (never with any row data) and the
   // query in flight fails normally.
-  client.on("error", (error) => console.error("database connection error:", error.message));
-  await client.connect();
+  client.on("error", (error) => console.error(`database connection error: ${safeError(error)}`));
   try {
-    return await work(client);
-  } finally {
-    await client.end().catch(() => {});
+    await client.connect();
+    return client;
+  } catch (error) {
+    client.end().catch(() => {});
+    if (triesLeft <= 1) throw error;
+    return connect(connectionString, triesLeft - 1);
   }
 }
 
@@ -62,7 +76,7 @@ export type Query = <Row>(text: string, params: unknown[]) => Promise<Row[]>;
 //
 // The queries keep their own `WHERE org_id = $1` too, as a second guard that the tests check.
 export async function forTenant<T>(
-  ctx: Pick<TenantContext, "orgId" | "tier">,
+  ctx: Pick<TenantContext, "orgId" | "tier"> | ServiceContext,
   work: (query: Query) => Promise<T>,
   mode: "read" | "write" = "read",
 ): Promise<T> {
@@ -81,7 +95,11 @@ export async function forTenant<T>(
         "SELECT set_config('app.tenant_id', $1, true), set_config('hnsw.iterative_scan', 'strict_order', true)",
         [ctx.orgId],
       );
-      const query: Query = async <Row>(text: string, params: unknown[]) => (await client.query(text, params)).rows as Row[];
+      const query: Query = async <Row>(text: string, params: unknown[]) => {
+        // Work with no person behind it may write only the tables its service needs (step 16).
+        if ("service" in ctx) checkService(ctx.service, text);
+        return (await client.query(text, params)).rows as Row[];
+      };
       const result = await work(query);
       await client.query("COMMIT");
       return result;

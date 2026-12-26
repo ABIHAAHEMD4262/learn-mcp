@@ -2,10 +2,12 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "agents/mcp/server";
 import { env } from "cloudflare:workers";
 import { auth } from "./auth/auth";
+import { SALES_READ, TOOL_SCOPES } from "./auth/scopes";
 import { resolveTenant } from "./tenant";
 import { acceptInvitationPage, chooseCompanyPage, consentPage, signInPage } from "./auth/pages";
 import { consumeEvents } from "./events/deliver";
 import { consumeImports } from "./imports/consume";
+import { audit } from "./guard/log";
 import { createServer } from "./server";
 
 // The Durable Object class must be exported from the Worker's entry file, where Cloudflare looks for
@@ -54,13 +56,19 @@ const protectedMcp = requireMcpAuth(
     // Then the tenant module, once per request: the token's company must be one the user still
     // belongs to in D1, with their current role and the company's tier read fresh. A removed
     // member or a demoted admin is caught here on their very next call.
-    const tenant = await resolveTenant(claims, crypto.randomUUID());
-    if (!tenant) return notAMember();
+    const requestId = crypto.randomUUID();
+    const tenant = await resolveTenant(claims, requestId);
+    if (!tenant) {
+      const known = (value: unknown) => (typeof value === "string" ? value : "unknown");
+      audit({ orgId: known(claims.org_id), userId: known(claims.sub), requestId }, "connect", "forbidden", known(claims.azp));
+      return notAMember();
+    }
 
-    const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
     return handler.fetch(request, {
       authInfo: {
-        token,
+        // Left empty on purpose. The token has done its job, and no tool needs it. So no tool can log it
+        // or pass it on to another service, even by mistake.
+        token: "",
         clientId: typeof claims.azp === "string" ? claims.azp : "",
         scopes: typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [],
         ...(typeof claims.exp === "number" && { expiresAt: claims.exp }),
@@ -70,7 +78,16 @@ const protectedMcp = requireMcpAuth(
       },
     });
   },
-  { resource: MCP_RESOURCE, issuer: ISSUER },
+  {
+    resource: MCP_RESOURCE,
+    issuer: ISSUER,
+    // Every request needs at least this: also the ones that aren't tools, such as skills, tasks and
+    // events. Without it: 403. What each tool needs on top of it is in src/auth/scopes.ts.
+    requiredScopes: [SALES_READ],
+    // An app that signs in for the first time is told about all three. The person then chooses on the
+    // consent page which of them it really gets.
+    challengeScopes: TOOL_SCOPES,
+  },
 );
 
 // OAuth 2.1 allows only the S256 PKCE method. Better Auth 1.7.29 already requires PKCE and refuses

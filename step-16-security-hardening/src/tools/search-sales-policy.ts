@@ -1,11 +1,13 @@
 import { env } from "cloudflare:workers";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { MIN_SIMILARITY, embed, toVectorLiteral } from "../search/embed";
 import { POLICY_SEARCH_SQL, type PassageRow, round3 } from "../search/queries";
 import { databaseUnavailable, toolError, toolResult } from "./result";
+import { safeError } from "../guard/log";
 
 // Step 08: search the company's sales policies by meaning, and cite or abstain (book lesson 19.14).
 //
@@ -53,6 +55,7 @@ export function registerSearchSalesPolicy(server: McpServer, tenant: TenantConte
         "Search the signed-in user's company's sales policies (discounts, returns, credit terms...) by meaning, and get up to 3 matching rules with where each comes from. " +
         "Answer ONLY from the returned passages, and cite every rule you use as 'Title, line N' (for example 'Discounts, line 1'). " +
         "If abstained is true, there are no passages: tell the user the policies don't cover this and suggest asking a manager. Never fill the gap from general knowledge or another company's practice.",
+      scopeChallenge: canRead,
       inputSchema: Input,
       outputSchema: Output,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -65,7 +68,7 @@ export function registerSearchSalesPolicy(server: McpServer, tenant: TenantConte
         model = result.model;
         vector = result.vectors[0]!;
       } catch (error) {
-        console.error(`embedding error: ${error instanceof Error ? error.message : "unknown error"}`);
+        console.error(`embedding error: ${safeError(error)}`);
         return toolError("The search service could not read the question right now. This is usually temporary: wait a moment and try again.");
       }
       const minimumSimilarity = MIN_SIMILARITY[model] ?? 1;

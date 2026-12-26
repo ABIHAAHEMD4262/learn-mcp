@@ -1,8 +1,10 @@
-# Security: the threat model
+# Security: the threat model, the fixes and the tests
 
-Step 16, prompt 2. Written on 2026-12-26, after reading the server's code and the MCP security guides.
+Step 16. The threat model was written on 2026-12-26, after reading the server's code and the MCP security guides. The fixes were added on the same day.
 
-**Status: this is the plan. No code has changed yet.** The gaps below are still open. Prompts 3 to 6 fix them, and prompt 7 adds the test that proves each fix.
+- **Sections 1 to 4** describe the server **before** the fixes. "Today" there means the server as it was copied from step 15.
+- **Section 5** says what was fixed, and names the test that proves it.
+- **Section 6** says how to change each secret, and **section 7** what the audit log holds.
 
 A threat model answers four questions: What do we protect? Who might attack it? Where can they get in? What could go wrong, and what comes first?
 
@@ -49,7 +51,7 @@ The **model** is not an attacker, but it can be tricked by T5. So the server mus
 | The report Workflow | Only our own code | The person's rights are checked again before saving and publishing |
 | Webhook calls going out | We call an address that an app gave us | https only, no private addresses, no redirects, 5 seconds, signed |
 
-## 4. The top risks, ranked
+## 4. The top risks, ranked (before the fixes)
 
 The order comes from how bad it would be and how easy it is **today**, with the guards we already have.
 
@@ -196,20 +198,86 @@ Other ways in: product names and descriptions, a person's own display name, a co
 
 **Gaps.** Many text fields still accept hidden characters. A CSV import removes only some of them. Prompt 5 will check every field, one by one.
 
-## 5. Attacks in the MCP guides that don't fit this server
+## 5. Each risk, its fix, and the test that proves it
+
+All tests are in `test/`. Run them with `npm test`.
+
+| Risk | Fix | Test |
+| --- | --- | --- |
+| R1 No real "yes" | `src/confirm/`: nine tools first ask, with a form where the person types a word. The question is sealed. It is refused when it is missing, changed, expired, used twice, or from another person, company, tool or input. | `confirm.test.ts` (15 tests) |
+| R2 Injected text | `src/guard/`: every result with text from people says that it is data. Hidden characters are refused going in and made visible going out. If the model is tricked anyway, R1 and the role check stop it. | `guard.test.ts`: "an injected instruction in text an outsider can write"; `tenancy/skills.test.ts`: "company text is data, not instructions" |
+| R3 No scopes | `src/auth/scopes.ts`: read, write and admin. Every tool names what it needs, and a missing scope gives a 403. | `scopes.test.ts` |
+| R4 A tricky app | The consent page shows which website the person returns to, and lets them untick what the app may do. Admin rights are off until the person ticks them. | `scopes.test.ts`; the page itself was checked by eye |
+| R5 Another company's data | It was already guarded. The confirmation is now tied to the company as well. | `tenancy/cross-tenant.test.ts`: guessed IDs, names, cursors and keys, and a query with its company filter removed; `tenancy/skills.test.ts`: answers are "private"; `confirm.test.ts`: a yes replayed from another company |
+| R6 Stolen or wrong token | The issuer, audience and expiry are checked. The raw token no longer reaches our tools. How long a token lives is written in our own code. | `auth.test.ts`: "/mcp authentication"; `scopes.test.ts` |
+| R7 Rights lost while work runs | Every write in the background checks the person again. Work with no person behind it runs as a service that may write only its own tables. | `import-consumer.test.ts` (removed, demoted); `report-workflow.test.ts` (starter removed, approver removed or demoted); `event-delivery.test.ts`; `guard.test.ts`: "work with no person behind it" |
+| R8 No record of who did what | `src/guard/log.ts`: one line for every tool call, also when it was refused. See section 7. | `guard.test.ts`: "the audit log" |
+| R9 Too many calls | For each person in each company, in any 60 seconds: 20 changes, 120 reads and 30 AI searches. | `guard.test.ts`: "the limits on reading"; `write-limit.test.ts` |
+| R10 A stranger takes an invitation | **Accepted**, see section 4. New: inviting someone now needs a confirmation too. | None for the accepted part |
+| R11 Secrets in logs | Every error goes through `safeError`, which takes out connection strings, tokens and emails. Section 6 says how to change each secret. | `guard.test.ts`: "error messages in the logs" |
+| R12 Webhook to a private address | It was already guarded. **One gap accepted**, see section 4. | `webhook-callback.test.ts` |
+| R13 Bad or huge input | One check for every tool: no hidden characters, and one line only, except for a CSV, a policy text and a question. | `guard.test.ts`: "hidden characters in the input" |
+
+### What the confirmation is tied to
+
+The library's codec ties a confirmation **only** to what we give it. Our function (`boundTo` in `src/confirm/index.ts`) gives it four things:
+
+1. the company, from the token;
+2. the user, from the token;
+3. the tool's name;
+4. the exact input, after it was checked.
+
+The codec adds the time: 5 minutes. We add one more thing: each confirmation has a number, and the user's Durable Object lets each number be used once.
+
+### Decisions
+
+- **`invite_member` asks first.** An invited admin can see and change everything.
+- **`create_order` and `submit_draft` don't ask.** They only add, people use them all day, and a form each time would teach people to click yes without reading. But no tool deletes an order, so a wrong order stays until someone fixes it in the database. If a client wants a question here too, it is a few lines.
+- **Apps without forms are weaker.** There the model carries the sealed token, so it could say yes by itself. The token still stops a single tricked call, another person's yes, and an old yes.
+
+### What is still open
+
+- A refused sign-in (401) leaves no line in the audit log, because we don't know who it was. Input that breaks a tool's schema leaves none either: the library refuses it before our code runs.
+- A session's token is stored as plain text in D1. This is how Better Auth works.
+- R10 and one part of R12, as said above.
+
+## 6. How to change each secret
+
+Change a secret at once if you think someone has seen it. You run these commands yourself, in your own terminal, so the new value never enters a chat.
+
+| Secret | Where it is | How to change it | What happens |
+| --- | --- | --- | --- |
+| `BETTER_AUTH_SECRET` | Worker secret | 1. `npx cf workers secrets update BETTER_AUTH_SECRET`. 2. Delete the rows of the `jwks` table in this step's D1 database, because the old secret locked those signing keys. New ones are made at the next sign-in. | Everyone must sign in and connect again |
+| `CONFIRMATION_KEY` | Worker secret | `npx cf workers secrets update CONFIRMATION_KEY` | Questions that are open right now stop working. Nobody is signed out. |
+| The database password (`mcp_connector`) | Neon, and the Hyperdrive settings | `npm run db:connector-password -- --target=step-16` | Calls can fail for a short time |
+| The database owner's password | Neon, and `.dev.vars` | Neon console: the branch, **Roles**, reset the password. Then change it in `.dev.vars`. | Only the scripts on your computer use it |
+| `WORKERS_AI_API_TOKEN` | `.dev.vars` | Cloudflare dashboard, **API Tokens**: roll the token | Only `npm run embed` uses it |
+| A webhook's secret | Durable Object | The app subscribes again with a new secret | For a while, calls are signed with both |
+
+A new random value: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
+
+## 7. The audit log
+
+Every tool call writes one line to Workers Logs. In the Cloudflare dashboard: the Worker, **Observability**, then search for `audit`.
+
+- **It holds:** the time, the company's ID, the user's ID, the tool, how it ended (`ok`, `asked`, `forbidden`, `no_scope`, `too_many` or `failed`), the app's ID and the request's ID.
+- **It never holds:** names, emails, the input, the answer, tokens or secrets.
+- **Background work** writes a line too, for example `service:reports` when a report expires.
+- **A limit to know:** Cloudflare keeps these logs only for some days. A paying client who needs a year of records needs a place to keep them, for example Workers Logpush.
+
+## 8. Attacks in the MCP guides that don't fit this server
 
 - **Confused deputy through a proxy:** we don't sign users in to another company's service, so we hold nobody else's tokens.
 - **Token passthrough:** no tool calls another service with the user's token.
 - **Session hijacking:** `/mcp` keeps no sessions. Each request brings its own token.
 - **Local server attacks:** this server runs only on Cloudflare, not on the user's computer.
 
-## 6. What I read, and what I did not do
+## 9. What was read, and what was not done
 
 - Read: `src/`, the skills, the database permissions, and the main test names. I checked the library's own code for token lifetimes and invitations.
-- Not done: no attack was tried on a running server. "How easy" is my judgement from reading, not a measurement.
-- The step 16 server is not deployed yet.
+- Not done: no outside expert tested this server. The attacks were tried only in our own tests. "How easy" is my judgement from reading, not a measurement.
 
-## 7. The guides
+## 10. The guides
 
 - [MCP security best practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices)
 - [Authorization: security considerations](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations)

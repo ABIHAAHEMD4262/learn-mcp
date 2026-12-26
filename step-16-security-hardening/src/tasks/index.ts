@@ -1,18 +1,22 @@
-import { CLIENT_CAPABILITIES_META_KEY, type ClientCapabilities, type McpServer, MissingRequiredClientCapabilityError, ProtocolError, ProtocolErrorCode, type ServerContext } from "@modelcontextprotocol/server";
+import { type McpServer, MissingRequiredClientCapabilityError, ProtocolError, ProtocolErrorCode, type ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { requireWriteScope } from "../auth/scopes";
 import { sendConfirmation, sizeOf } from "../reports/confirm";
 import { cancelReport, runHasDied } from "../reports/run";
 import { type ReportStatus, readReportStatus } from "../reports/status";
 import type { TenantContext } from "../tenant";
 import { reportResult } from "../tools/get-report-status";
+import { audit } from "../guard/log";
+import { asData } from "../guard/text";
+import { checkReadLimit } from "../tools/write-limit";
+import { TASKS_EXTENSION, supportsForms, supportsTasks } from "./capabilities";
+import { safeError } from "../guard/log";
 
 // Step 14: the MCP Tasks extension, for sales reports. https://modelcontextprotocol.io/extensions/tasks/overview
 // The SDK we use has no server side for this extension, so its methods are written here.
 //
 // A task is not stored anywhere of its own. Its ID is the report's ID, and its state is worked out on
 // every request from the report's row and its Workflow run. So any copy of the Worker can answer.
-
-export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
 
 // How often a client should ask. A report takes from seconds to a few minutes.
 const POLL_INTERVAL_MS = 5000;
@@ -25,23 +29,6 @@ type TaskState =
 
 // ttlMs null: no time limit. The report's row stays, so the task can always be read again.
 const LIMITS = { ttlMs: null, pollIntervalMs: POLL_INTERVAL_MS };
-
-// Clients say what they support on every request, never once for a whole session. A client that
-// didn't say it on THIS request must not be given a task.
-function capabilitiesOf(ctx: ServerContext): ClientCapabilities | undefined {
-  // The SDK checked the envelope's contents already, but its type for it is empty.
-  const envelope = ctx.mcpReq.envelope as { [CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities } | undefined;
-  return envelope?.[CLIENT_CAPABILITIES_META_KEY];
-}
-
-export const supportsTasks = (ctx: ServerContext) => capabilitiesOf(ctx)?.extensions?.[TASKS_EXTENSION] !== undefined;
-
-// Whether the client can show the user a form. An empty "elicitation" means forms, and so does one that
-// names them; one that names only "url" doesn't.
-export function supportsForms(ctx: ServerContext): boolean {
-  const elicitation = capabilitiesOf(ctx)?.elicitation;
-  return elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined);
-}
 
 // The one question a task can ask: is it all right to build such a big report? The key is how the
 // answer in tasks/update finds its question, and it is used once in a task's life.
@@ -71,7 +58,7 @@ export function newTask(reportId: string) {
 // when the report is saved. What happens to that report later (approved, refused, expired) is not the
 // task's business, which is why a saved report is looked at first.
 function stateOf(status: ReportStatus, died: boolean, canAnswer: boolean): TaskState & { statusMessage: string } {
-  if (status.report) return { status: "completed", statusMessage: "The report is built.", result: reportResult(status) };
+  if (status.report) return { status: "completed", statusMessage: "The report is built.", result: asData(reportResult(status)) };
   if (status.status === "refused" || status.status === "cancelled") return { status: "cancelled", statusMessage: status.statusReason ?? "The report was stopped." };
   if (status.status === "failed" || status.stalled || died) {
     const message = status.statusReason ?? "The report stopped by itself and will not finish. Start a new one.";
@@ -110,7 +97,7 @@ async function findTask(tenant: TenantContext, taskId: string): Promise<ReportSt
     status = await readReportStatus(tenant, taskId);
   } catch (error) {
     // Only the kind of problem goes to the logs, and the caller gets no internal details.
-    console.error(`task database error: ${error instanceof Error ? error.name : "unknown error"}`);
+    console.error(`task database error: ${safeError(error)}`);
     throw new ProtocolError(ProtocolErrorCode.InternalError, "The task could not be read. It carries on in the background: wait a moment and check again.");
   }
   if (!status?.manages) throw notFound();
@@ -126,6 +113,7 @@ export function registerReportTasks(server: McpServer, tenant: TenantContext): v
 
   server.server.setRequestHandler("tasks/get", { params: TaskParams }, async ({ taskId }, ctx) => {
     requireTasks(ctx);
+    await checkReadLimit(tenant);
     const status = await findTask(tenant, taskId);
     // Only a report that isn't built yet needs a second look: a run that died can't say so itself.
     const died = (status.status === "running" || status.status === "waiting") && (await runHasDied(taskId));
@@ -138,6 +126,7 @@ export function registerReportTasks(server: McpServer, tenant: TenantContext): v
 
   server.server.setRequestHandler("tasks/update", { params: TaskParams }, async ({ taskId }, ctx) => {
     requireTasks(ctx);
+    requireWriteScope(ctx);
     const status = await findTask(tenant, taskId);
     // The SDK takes the answers out of the params and puts them here, unchecked. It drops an answer that
     // doesn't look like one at all, and keeps only its key.
@@ -155,21 +144,24 @@ export function registerReportTasks(server: McpServer, tenant: TenantContext): v
     try {
       await sendConfirmation(tenant, taskId, confirmed);
     } catch (error) {
-      console.error(`workflow event error: ${error instanceof Error ? error.message : "unknown error"}`);
+      console.error(`workflow event error: ${safeError(error)}`);
       throw new ProtocolError(ProtocolErrorCode.InternalError, "The answer could not be delivered, so the report still waits. Send the answer again in a moment.");
     }
+    audit(tenant, "tasks/update", "ok", ctx.http?.authInfo?.clientId);
     return DONE;
   });
 
   server.server.setRequestHandler("tasks/cancel", { params: TaskParams }, async ({ taskId }, ctx) => {
     requireTasks(ctx);
+    requireWriteScope(ctx);
     await findTask(tenant, taskId);
     try {
       await cancelReport(tenant, taskId);
     } catch (error) {
-      console.error(`task database error: ${error instanceof Error ? error.name : "unknown error"}`);
+      console.error(`task database error: ${safeError(error)}`);
       throw new ProtocolError(ProtocolErrorCode.InternalError, "The task could not be cancelled just now. Check it, and cancel it again in a moment.");
     }
+    audit(tenant, "tasks/cancel", "ok", ctx.http?.authInfo?.clientId);
     return DONE;
   });
 }

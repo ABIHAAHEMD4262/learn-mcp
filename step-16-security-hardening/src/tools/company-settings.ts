@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canAdminister, canRead } from "../auth/scopes";
+import { askFirst, confirmationToken, orQuestion } from "../confirm";
 import { CompanySettings, getSettings, updateSettings } from "../company/settings";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
@@ -19,6 +21,7 @@ const UpdateCompanySettingsInput = z
       .describe("Three-letter ISO 4217 currency code for reports, such as USD, EUR or PKR."),
     fiscalYearStartMonth: z.number().int().min(1).max(12).optional().describe("The month the fiscal year starts: 1 is January, 12 is December."),
     salesThreshold: z.number().min(0).max(1_000_000_000).optional().describe("Orders at or above this amount count as large sales."),
+    confirmationToken,
   })
   .refine((v) => v.currency !== undefined || v.fiscalYearStartMonth !== undefined || v.salesThreshold !== undefined, {
     message: "Give at least one setting to change: currency, fiscalYearStartMonth or salesThreshold.",
@@ -37,6 +40,7 @@ export function registerCompanySettings(server: McpServer, tenant: TenantContext
       title: "Get company settings",
       description:
         "Get the signed-in user's company settings: the currency its reports use, the month its fiscal year starts, and the sales threshold above which an order counts as large. Any member can read them.",
+      scopeChallenge: canRead,
       inputSchema: GetCompanySettingsInput,
       outputSchema: CompanySettings,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -56,13 +60,14 @@ export function registerCompanySettings(server: McpServer, tenant: TenantContext
     {
       title: "Update company settings",
       description:
-        "Change one or more of the signed-in user's company settings: currency (ISO code), fiscalYearStartMonth (1 to 12) or salesThreshold. Only company admins can use it; for members it returns an error saying so. Settings not given stay as they are.",
+        "Change one or more of the signed-in user's company settings: currency (ISO code), fiscalYearStartMonth (1 to 12) or salesThreshold. Only company admins can use it; for members it returns an error saying so. Settings not given stay as they are. The user is asked to confirm first.",
+      scopeChallenge: canAdminister,
       inputSchema: UpdateCompanySettingsInput,
-      outputSchema: CompanySettings,
+      outputSchema: orQuestion(CompanySettings),
       // Changes data, but setting the same values twice leaves the same result.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async (changes) => {
+    async ({ confirmationToken, ...changes }, ctx) => {
       const refusal = await refuseOverLimit(tenant);
       if (refusal) return refusal;
       // The 403 of tool calls: the role read from D1 on this very request (src/tenant/resolve.ts).
@@ -71,6 +76,18 @@ export function registerCompanySettings(server: McpServer, tenant: TenantContext
           "Forbidden: only company admins can change company settings, and you're a member of this company. Ask an admin of your company to make the change.",
         );
       }
+      const parts = [
+        changes.currency !== undefined && `currency ${changes.currency.toUpperCase()}`,
+        changes.fiscalYearStartMonth !== undefined && `fiscal year starts in ${MONTHS[changes.fiscalYearStartMonth - 1]}`,
+        changes.salesThreshold !== undefined && `large-sale threshold ${changes.salesThreshold}`,
+      ].filter(Boolean);
+      const question = await askFirst(ctx, tenant, confirmationToken, {
+        tool: "update_company_settings",
+        args: changes,
+        message: `This changes your company's settings for everyone: ${parts.join(", ")}. The old values are not kept.`,
+        word: "CHANGE",
+      });
+      if (question) return question;
       try {
         const settings = await updateSettings(tenant, { ...changes, currency: changes.currency?.toUpperCase() });
         return toolResult(`Saved. Your company's settings are now: ${describe(settings)}.`, settings);

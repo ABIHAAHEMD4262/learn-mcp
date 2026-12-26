@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canWrite } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { TenantRoutingError } from "../tenant/router";
 import { OrderProblem } from "../sales/create-order";
@@ -68,6 +69,7 @@ export function registerCreateOrder(server: McpServer, tenant: TenantContext): v
         "Each line's price is the product's current list price. The order and all its lines are saved together, or not at all. " +
         "Only call this when the user has clearly asked to create the order and confirmed the customer, products and quantities; each call creates a new order. " +
         "If any of those is missing or unsure, use open_order_form instead, so the user picks them in a form, or add_to_draft to build the order over several messages.",
+      scopeChallenge: canWrite,
       inputSchema: CreateOrderInput,
       outputSchema: CreateOrderOutput,
       // Not read-only: it adds rows. Not destructive: it never changes or removes existing ones.

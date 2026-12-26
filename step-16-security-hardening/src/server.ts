@@ -21,6 +21,7 @@ import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerApproveReport } from "./tools/approve-report";
 import { registerEvents } from "./events/protocol";
+import { guardTools } from "./guard";
 import { registerReportTasks } from "./tasks";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
@@ -43,6 +44,8 @@ import { registerWidgetResources } from "./widgets";
 export function createServer(context: McpRequestContext): McpServer {
   const tenant = tenantFromAuthInfo(context.authInfo);
   const server = new McpServer({ name: "learn-mcp-step-16", version: "1.0.0" });
+  // Step 16: input checks, limits, marked results and the audit log, for every tool below.
+  guardTools(server, tenant);
   registerDescribeSchema(server, tenant);
   registerAnswerBusinessQuestion(server, tenant);
   registerCompareDesigns(server, tenant);

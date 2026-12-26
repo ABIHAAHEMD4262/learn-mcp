@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { FORM_CAP, FORM_CUSTOMERS_SQL, FORM_PRODUCTS_SQL, type FormCustomer, type FormProduct } from "../sales/order-form";
@@ -69,6 +70,8 @@ export function registerOpenOrderForm(server: McpServer, tenant: TenantContext):
         "Fill in any customer and lines the user already named; they check them and press Create order, which records the order. " +
         "This tool never creates an order itself. Not for looking at existing orders (use list_orders) or sales totals (use get_sales_summary). " +
         "If the user has already given the exact customer, products and quantities and confirmed them, or the chat can't show forms, use create_order instead.",
+      // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
+      ...{ scopeChallenge: canRead },
       inputSchema: OpenOrderFormInput,
       outputSchema: OpenOrderFormOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

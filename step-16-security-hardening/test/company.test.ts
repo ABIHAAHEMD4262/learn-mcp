@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterAll, describe, expect, it } from "vitest";
 import { auth } from "../src/auth/auth";
 import { settingsKey } from "../src/company/settings";
-import { type Reply, addMember, asTenant, call, createUser, mintToken, tokenFor } from "./helpers";
+import { type Reply, addMember, asTenant, call, callAndConfirm, createUser, mintToken, tokenFor } from "./helpers";
 
 // Step 07, prompt 5: the company tools. list_my_companies, get/update_company_settings (cached
 // in KV under org:<orgId>:settings), and the admin-only invite_member and remove_member.
@@ -75,20 +75,20 @@ describe("company settings", () => {
   it("a member can read but not change them: a clear 403-style error, and nothing changes", async () => {
     const { memberToken } = await companyWithMember("ReadOnly");
     ok(await call(memberToken, "get_company_settings"));
-    expect(refused(await call(memberToken, "update_company_settings", { currency: "EUR" }))).toMatch(/Forbidden: only company admins/);
+    expect(refused(await callAndConfirm(memberToken, "update_company_settings", { currency: "EUR" }))).toMatch(/Forbidden: only company admins/);
     expect(ok(await call(memberToken, "get_company_settings"))).toMatchObject({ currency: "USD" });
   });
 
   it("an admin's change is saved, clears the cache, and the next read shows it", async () => {
     const { admin, adminToken, memberToken } = await companyWithMember("Changer");
     ok(await call(memberToken, "get_company_settings")); // fills the cache with the defaults
-    const saved = ok(await call(adminToken, "update_company_settings", { currency: "pkr", salesThreshold: 50000 }));
+    const saved = ok(await callAndConfirm(adminToken, "update_company_settings", { currency: "pkr", salesThreshold: 50000 }));
     expect(saved).toMatchObject({ currency: "PKR", fiscalYearStartMonth: 1, salesThreshold: 50000 });
     expect(await env.CONFIG.get(settingsKey(admin))).toBeNull();
     expect(ok(await call(memberToken, "get_company_settings"))).toMatchObject({ currency: "PKR", salesThreshold: 50000 });
 
     // A later partial change keeps the other values.
-    expect(ok(await call(adminToken, "update_company_settings", { fiscalYearStartMonth: 7 }))).toMatchObject({
+    expect(ok(await callAndConfirm(adminToken, "update_company_settings", { fiscalYearStartMonth: 7 }))).toMatchObject({
       currency: "PKR",
       fiscalYearStartMonth: 7,
       salesThreshold: 50000,
@@ -98,7 +98,7 @@ describe("company settings", () => {
   it("one company's settings never show up in another's", async () => {
     const a = await companyWithMember("SettingsA");
     const b = await companyWithMember("SettingsB");
-    ok(await call(a.adminToken, "update_company_settings", { currency: "EUR" }));
+    ok(await callAndConfirm(a.adminToken, "update_company_settings", { currency: "EUR" }));
     expect(ok(await call(b.adminToken, "get_company_settings"))).toMatchObject({ currency: "USD" });
     expect(await env.CONFIG.get(`org:${b.admin.orgId}:settings`, "json")).toMatchObject({ currency: "USD" });
   });
@@ -106,7 +106,7 @@ describe("company settings", () => {
   it("refuses bad values with an error the model can fix", async () => {
     const { adminToken } = await companyWithMember("BadValues");
     for (const args of [{}, { currency: "US" }, { fiscalYearStartMonth: 13 }, { salesThreshold: -1 }]) {
-      refused(await call(adminToken, "update_company_settings", args));
+      refused(await callAndConfirm(adminToken, "update_company_settings", args));
     }
   });
 });
@@ -114,12 +114,12 @@ describe("company settings", () => {
 describe("invite_member", () => {
   it("a member is refused", async () => {
     const { memberToken } = await companyWithMember("NoInvite");
-    expect(refused(await call(memberToken, "invite_member", { email: "new@example.test" }))).toMatch(/Forbidden: only company admins/);
+    expect(refused(await callAndConfirm(memberToken, "invite_member", { email: "new@example.test" }))).toMatch(/Forbidden: only company admins/);
   });
 
   it("an admin's invitation is for their own company, pending, and comes with a link", async () => {
     const { admin, adminToken } = await companyWithMember("Inviter");
-    const result = ok(await call(adminToken, "invite_member", { email: "New.Person@Example.test", role: "admin" }));
+    const result = ok(await callAndConfirm(adminToken, "invite_member", { email: "New.Person@Example.test", role: "admin" }));
     expect(result).toMatchObject({ email: "new.person@example.test", role: "admin" });
     expect(String(result.acceptUrl)).toMatch(/^http:\/\/localhost\/accept-invitation\?id=/);
     const row = await env.AUTH_DB.prepare('SELECT "organizationId" AS org, "status", "role", "inviterId" FROM "invitation" WHERE "email" = ?')
@@ -130,13 +130,13 @@ describe("invite_member", () => {
 
   it("refuses to invite someone who is already a member", async () => {
     const { member, adminToken } = await companyWithMember("Already");
-    expect(refused(await call(adminToken, "invite_member", { email: await emailOf(member.userId) }))).toMatch(/already a member/);
+    expect(refused(await callAndConfirm(adminToken, "invite_member", { email: await emailOf(member.userId) }))).toMatch(/already a member/);
   });
 
   it("the invited email can accept and lands in the company with the invited role; another email can't", async () => {
     const { admin, adminToken } = await companyWithMember("Joiner");
     const email = `joiner-${crypto.randomUUID().slice(0, 8)}@example.test`;
-    const { acceptUrl } = ok(await call(adminToken, "invite_member", { email, role: "member" })) as { acceptUrl: string };
+    const { acceptUrl } = ok(await callAndConfirm(adminToken, "invite_member", { email, role: "member" })) as { acceptUrl: string };
     const invitationId = new URL(acceptUrl).searchParams.get("id")!;
 
     const sessionFor = async (address: string) => {
@@ -168,13 +168,13 @@ describe("invite_member", () => {
 describe("remove_member", () => {
   it("a member is refused", async () => {
     const { admin, memberToken } = await companyWithMember("NoRemove");
-    expect(refused(await call(memberToken, "remove_member", { email: await emailOf(admin.userId) }))).toMatch(/Forbidden: only company admins/);
+    expect(refused(await callAndConfirm(memberToken, "remove_member", { email: await emailOf(admin.userId) }))).toMatch(/Forbidden: only company admins/);
   });
 
   it("an admin removes a member, who loses access on their very next call", async () => {
     const { member, adminToken, memberToken } = await companyWithMember("Removal");
     ok(await call(memberToken, "list_my_companies"));
-    expect(ok(await call(adminToken, "remove_member", { email: await emailOf(member.userId) }))).toMatchObject({ role: "member" });
+    expect(ok(await callAndConfirm(adminToken, "remove_member", { email: await emailOf(member.userId) }))).toMatchObject({ role: "member" });
 
     const after = await exports.default.fetch(
       new Request("http://localhost/mcp", {
@@ -207,8 +207,8 @@ describe("remove_member", () => {
   it("an admin can't remove themselves, someone outside the company, or an unknown email", async () => {
     const { admin, adminToken } = await companyWithMember("Guard");
     const outsider = await createUser("Outsider");
-    expect(refused(await call(adminToken, "remove_member", { email: await emailOf(admin.userId) }))).toMatch(/can't remove yourself/);
-    expect(refused(await call(adminToken, "remove_member", { email: await emailOf(outsider.userId) }))).toMatch(/No one with the email/);
+    expect(refused(await callAndConfirm(adminToken, "remove_member", { email: await emailOf(admin.userId) }))).toMatch(/can't remove yourself/);
+    expect(refused(await callAndConfirm(adminToken, "remove_member", { email: await emailOf(outsider.userId) }))).toMatch(/No one with the email/);
     // The outsider is still in their own company.
     const still = await env.AUTH_DB.prepare('SELECT count(*) AS n FROM "member" WHERE "userId" = ?').bind(outsider.userId).first<{ n: number }>();
     expect(still?.n).toBe(1);
@@ -217,7 +217,7 @@ describe("remove_member", () => {
   it("removing a member of another company by email is impossible: only the caller's company is searched", async () => {
     const a = await companyWithMember("RemoveA");
     const b = await companyWithMember("RemoveB");
-    expect(refused(await call(a.adminToken, "remove_member", { email: await emailOf(b.member.userId) }))).toMatch(/No one with the email/);
+    expect(refused(await callAndConfirm(a.adminToken, "remove_member", { email: await emailOf(b.member.userId) }))).toMatch(/No one with the email/);
     ok(await call(b.memberToken, "list_my_companies"));
   });
 });

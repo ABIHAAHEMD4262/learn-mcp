@@ -52,6 +52,9 @@ export default defineConfig({
 			// `npx cf workers secrets update BETTER_AUTH_SECRET` in your own terminal; locally it
 			// comes from .dev.vars.
 			BETTER_AUTH_SECRET: bindings.secret(),
+			// Seals the confirmations of destructive tools (src/confirm/). Its own secret, so it can be
+			// changed without signing everyone out.
+			CONFIRMATION_KEY: bindings.secret(),
 			// The business database: Neon's step-16 branch as mcp_connector, through Hyperdrive. The
 			// connection string (with its password) lives only in the Hyperdrive config at Cloudflare,
 			// which you create yourself; the id below is not secret. Query caching is off for it: the

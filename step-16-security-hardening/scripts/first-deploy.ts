@@ -7,16 +7,16 @@ import { rmSync, writeFileSync } from "node:fs";
 // deploy hands the secret over in a file, `cf deploy --secrets-file`.
 //
 // You run this yourself, in your own terminal (npm run deploy:first). It makes a NEW random
-// BETTER_AUTH_SECRET for the live server (never the one in .dev.vars), writes it to a temporary
-// file, deploys, and deletes the file whatever happens. The secret is never printed.
-// After this first time, use `npm run deploy`; to change the secret later, use
-// `npx cf workers secrets update BETTER_AUTH_SECRET`.
+// BETTER_AUTH_SECRET and CONFIRMATION_KEY for the live server (never the ones in .dev.vars), writes
+// them to a temporary file, deploys, and deletes the file whatever happens. They are never printed.
+// After this first time, use `npm run deploy`; to change a secret later, use
+// `npx cf workers secrets update <NAME>`.
 
 const FILE = ".deploy-secrets.tmp";
-const secret = randomBytes(32).toString("base64");
+const SECRETS = ["BETTER_AUTH_SECRET", "CONFIRMATION_KEY"];
 
 try {
-  writeFileSync(FILE, `BETTER_AUTH_SECRET=${secret}\n`, { mode: 0o600 });
+  writeFileSync(FILE, SECRETS.map((name) => `${name}=${randomBytes(32).toString("base64")}\n`).join(""), { mode: 0o600 });
   const result = spawnSync("npx", ["cf", "deploy", "--secrets-file", FILE], { stdio: "inherit", shell: true });
   process.exitCode = result.status ?? 1;
 } finally {

@@ -40,6 +40,7 @@ export default defineConfig(async () => {
             // the http://localhost/mcp the tests call, which makes it the tokens' audience.
             BETTER_AUTH_URL: "http://localhost",
             BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
+            CONFIRMATION_KEY: "test-only-confirmation-key-not-used-anywhere-else",
             // The test embedder (src/search/test-embedder.ts) instead of bge-m3.
             EMBEDDINGS: "test",
             // Your Neon dev branch (see devVar above).

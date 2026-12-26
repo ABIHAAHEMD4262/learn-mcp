@@ -2,7 +2,8 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type Workflo
 import { NonRetryableError } from "cloudflare:workflows";
 import { z } from "zod";
 import { type Query, forTenant } from "../db/database";
-import { type TenantEnvelope, companyOf, recheckTenant } from "../tenant";
+import { audit, safeError } from "../guard/log";
+import { type ServiceContext, type TenantContext, type TenantEnvelope, asService, companyOf, recheckTenant } from "../tenant";
 import { APPROVAL_EVENT, Approval } from "./approve";
 import { CONFIRMATION_EVENT, Confirmation } from "./confirm";
 import { wholeYear } from "./period";
@@ -152,12 +153,13 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
         event = await step.waitForEvent("wait for approval", { type: APPROVAL_EVENT, timeout: `${APPROVAL_DAYS} days` });
       } catch {
         // Nobody approved it in time. Safe to repeat: a row that has already ended is left alone.
-        return await step.do("record expiry", RETRY_LONGER, () =>
+        return await step.do("record expiry", RETRY_LONGER, async () =>
           onReport(tenant, reportId, async (query, status) => {
             if (status !== "ready") return { status };
             await query(END_SQL, [tenant.orgId, reportId, "expired", `No admin approved it within ${APPROVAL_DAYS} days. Start a new report if one is still needed.`, tenant.userId]);
+            audit({ ...tenant, userId: "service:reports" }, "report/expire", "ok");
             return { status: "expired" as const };
-          }),
+          }, await asService("service:reports", tenant)),
         );
       }
 
@@ -167,8 +169,9 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
       // A step ran out of tries. Tell the user in plain words; the real error goes to the logs and to
       // the run's own record. Safe to repeat: a row that has already ended is left alone.
       await step.do("record failure", RETRY_LONGER, async () => {
-        console.error(`org:${tenant.orgId} report ${reportId} failed: ${describeError(error)}`);
-        await forTenant(await companyOf(tenant), (query) => query(END_SQL, [tenant.orgId, reportId, "failed", FAILED, tenant.userId]), "write");
+        console.error(`org:${tenant.orgId} report ${reportId} failed: ${safeError(error)}`);
+        await forTenant(await asService("service:reports", tenant), (query) => query(END_SQL, [tenant.orgId, reportId, "failed", FAILED, tenant.userId]), "write");
+        audit({ ...tenant, userId: "service:reports" }, "report/fail", "ok");
       });
       // Thrown again, so Cloudflare lists the run as errored instead of complete.
       throw error;
@@ -178,9 +181,16 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
 
 // Runs work on this run's report, in one transaction for the envelope's company, through the tenant
 // router. The report must be this company's, and started by the person in the envelope.
-async function onReport<T>(envelope: TenantEnvelope, reportId: string, work: (query: Query, status: ReportStatus["status"]) => Promise<T>): Promise<T> {
+// `as`: a service, for a step with no person behind it.
+async function onReport<T>(
+  envelope: TenantEnvelope,
+  reportId: string,
+  work: (query: Query, status: ReportStatus["status"]) => Promise<T>,
+  as?: ServiceContext,
+): Promise<T> {
+  const company: Pick<TenantContext, "orgId" | "tier"> | ServiceContext = as ?? (await companyOf(envelope));
   return forTenant(
-    await companyOf(envelope),
+    company,
     async (query) => {
       const [record] = await query<{ status: ReportStatus["status"]; created_by: string }>(LOCK_REPORT_SQL, [envelope.orgId, reportId]);
       if (!record || record.created_by !== envelope.userId) throw new NonRetryableError("This company and person have no such report.");
@@ -237,6 +247,7 @@ async function publishReport(envelope: TenantEnvelope, reportId: string, payload
   return onReport(envelope, reportId, async (query, status) => {
     if (status !== "ready") return { status };
     const refuse = async (reason: string) => {
+      audit(envelope, "report/publish", "forbidden");
       await query(END_SQL, [envelope.orgId, reportId, "refused", `${reason} The report was not published. Start a new report if one is still needed.`, envelope.userId]);
       return { status: "refused" as const };
     };
@@ -249,11 +260,7 @@ async function publishReport(envelope: TenantEnvelope, reportId: string, payload
     if (!(await recheckTenant(envelope))) return refuse("The person who started this report is no longer a member of the company.");
 
     await query(PUBLISH_SQL, [envelope.orgId, reportId, approver.userId]);
+    audit(approver, "report/publish", "ok");
     return { status: "published" };
   });
-}
-
-function describeError(error: unknown): string {
-  const text = error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
-  return text.replace(/postgres(ql)?:\/\/\S+/gi, "[connection string removed]");
 }

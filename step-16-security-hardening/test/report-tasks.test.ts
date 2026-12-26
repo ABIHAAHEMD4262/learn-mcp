@@ -61,7 +61,7 @@ type TaskReply = { result?: Task; error?: { code: number; message: string; data?
 
 const WITH_FORMS = { ...WITH_TASKS, elicitation: { form: {} } };
 const generate = async (token: string, from = "2025-01", to = "2025-06", capabilities: object = WITH_TASKS, more: object = {}) =>
-  (await rpc(token, "tools/call", { name: "generate_sales_report", arguments: { from, to, ...more } }, capabilities)) as unknown as TaskReply & { result?: { isError?: boolean; content?: { text: string }[] } };
+  (await rpc(token, "tools/call", { name: "generate_sales_report", arguments: { from, to, ...more } }, capabilities)) as unknown as TaskReply & { result?: { isError?: boolean; content?: { text: string }[]; structuredContent?: Record<string, unknown> } };
 const get = async (token: string, taskId: string, capabilities: object = WITH_FORMS) => (await rpc(token, "tasks/get", { taskId }, capabilities)) as unknown as TaskReply;
 const cancel = async (token: string, taskId: string) => (await rpc(token, "tasks/cancel", { taskId }, WITH_FORMS)) as unknown as TaskReply;
 const answer = async (token: string, taskId: string, response: unknown, key = "confirm-size") => (await rpc(token, "tasks/update", { taskId, inputResponses: { [key]: response } }, WITH_FORMS)) as unknown as TaskReply;
@@ -274,15 +274,17 @@ describe("a report over more than a year", () => {
   it("without forms the tool asks in words first, and starts only when confirmed", async () => {
     const create = vi.spyOn(env.SALES_REPORTS, "create").mockResolvedValue({} as WorkflowInstance);
     const token = await (await person("member", A)).token(A);
+    let confirmationToken: unknown;
     for (const capabilities of [{}, WITH_TASKS, { ...WITH_TASKS, elicitation: { url: {} } }]) {
       const asked = await generate(token, "2024-07", "2025-12", capabilities);
       expect(asked.result, JSON.stringify(capabilities)).toMatchObject({ resultType: "complete", structuredContent: { status: "needs_confirmation", months: 18, orders: 13 } });
+      confirmationToken = asked.result?.structuredContent?.confirmationToken;
     }
     expect(create).not.toHaveBeenCalled();
-    expect((await generate(token, "2024-07", "2025-12", WITH_TASKS, { confirmed: true })).result).toMatchObject({ resultType: "task" });
+    expect((await generate(token, "2024-07", "2025-12", WITH_TASKS, { confirmationToken })).result).toMatchObject({ resultType: "task" });
     expect(create.mock.calls[0]![0]!.params).not.toHaveProperty("askFirst");
     // With forms the person is asked all the same: the model can't answer for them.
-    await generate(token, "2024-07", "2025-12", WITH_FORMS, { confirmed: true });
+    await generate(token, "2024-07", "2025-12", WITH_FORMS, { confirmationToken });
     expect(create.mock.calls[1]![0]!.params).toMatchObject({ askFirst: true });
   });
 });

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { type TenantContext, type TenantEnvelope, tenantEnvelope } from "../tenant";
 import type { PlannedDelivery } from "../state/company-events";
+import { safeError } from "../guard/log";
 
 // The events queue (step 15). This is the only file that sends to it (test/architecture.test.ts checks).
 //
@@ -44,7 +45,7 @@ async function publish(tenant: TenantEnvelope, delaySeconds: number): Promise<vo
   try {
     await env.EVENTS_QUEUE.send(message, { delaySeconds });
   } catch (error) {
-    console.error(`org:${tenant.orgId} publish message not sent: ${error instanceof Error ? error.name : "unknown error"}`);
+    console.error(`org:${tenant.orgId} publish message not sent: ${safeError(error)}`);
   }
 }
 

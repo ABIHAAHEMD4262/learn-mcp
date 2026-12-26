@@ -51,6 +51,14 @@ export const DELETE_DOCUMENT_SQL = `
   WHERE org_id = $1 AND document_id = $2
   RETURNING document_id`;
 
+// What add_policy_document would replace, so its question can say so.
+export const COUNT_RULES_SQL = `
+  SELECT d.title, count(p.line)::int AS rules
+  FROM policy_documents d
+  LEFT JOIN policy_passages p ON p.org_id = d.org_id AND p.document_id = d.document_id
+  WHERE d.org_id = $1 AND d.document_id = $2
+  GROUP BY d.title`;
+
 export const INSERT_DOCUMENT_SQL = `
   INSERT INTO policy_documents (org_id, document_id, title)
   VALUES ($1, $2, $3)`;

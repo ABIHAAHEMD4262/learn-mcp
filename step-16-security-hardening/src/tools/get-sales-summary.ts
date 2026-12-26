@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
@@ -68,6 +69,8 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
         "Amounts are in the company's currency, which get_company_settings gives. Use the totals it returns: don't add up, average or work out percentages from the rows yourself. " +
         "Not for seeing individual orders (use list_orders, which shows a table) or entering a new order (use open_order_form). " +
         "Where the chat supports it, the user sees the result as a bar chart they can switch between month, product and customer, so describe the main points rather than repeating every number.",
+      // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
+      ...{ scopeChallenge: canRead },
       inputSchema: SummaryInput,
       outputSchema: SummaryOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -1,7 +1,7 @@
 import { introspectWorkflow } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { type Reply, addMember, asTenant, call, createUser, ensureCompany, mintToken, rpc } from "./helpers";
+import { type Reply, addMember, asTenant, call, callAndConfirm, createUser, ensureCompany, mintToken, rpc } from "./helpers";
 
 // Step 13, prompt 4: start_sales_report and get_report_status, through /mcp, against step-16-dev. Prompt 5: approve_report too.
 // The first test runs a real Workflow from start to end; the others write reports straight into the
@@ -172,7 +172,7 @@ describe("get_report_status", () => {
 });
 
 describe("approve_report", () => {
-  const approve = (token: string, runId: string) => call(token, "approve_report", { runId });
+  const approve = (token: string, runId: string) => callAndConfirm(token, "approve_report", { runId });
 
   it("start, approve and publish, all through the tools", async () => {
     await using runs = await introspectWorkflow(env.SALES_REPORTS);

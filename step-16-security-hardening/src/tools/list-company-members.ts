@@ -1,6 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canAdminister } from "../auth/scopes";
 import { MEMBER_LIST_LIMIT, listMembers } from "../auth/companies";
+import { safeError } from "../guard/log";
+import { oneLine } from "../guard/text";
 import type { TenantContext } from "../tenant";
 import { toolError, toolResult } from "./result";
 
@@ -30,6 +33,7 @@ export function registerListCompanyMembers(server: McpServer, tenant: TenantCont
       title: "List company members",
       description:
         "List the people in the signed-in user's company, with each person's name, email, role (admin or member) and join date. Only company admins can use this tool; for anyone else it returns an error saying so.",
+      scopeChallenge: canAdminister,
       inputSchema: ListCompanyMembersInput,
       outputSchema: ListCompanyMembersOutput,
       annotations: {
@@ -51,7 +55,7 @@ export function registerListCompanyMembers(server: McpServer, tenant: TenantCont
       try {
         members = await listMembers(tenant.orgId);
       } catch (error) {
-        console.error("member list error:", error);
+        console.error(`member list error: ${safeError(error)}`);
         return toolError("The member list could not be read just now. This is usually temporary: try again in a moment.");
       }
 
@@ -59,7 +63,7 @@ export function registerListCompanyMembers(server: McpServer, tenant: TenantCont
       const shown = members.slice(0, MEMBER_LIST_LIMIT);
       const summary =
         `Your company has ${shown.length}${truncated ? "+" : ""} member${shown.length === 1 ? "" : "s"}:\n` +
-        shown.map((m) => `- ${m.name} (${m.email}), ${m.role}`).join("\n");
+        shown.map((m) => `- ${oneLine(m.name)} (${m.email}), ${m.role}`).join("\n");
       return toolResult(summary, { members: shown, returned: shown.length, truncated });
     },
   );

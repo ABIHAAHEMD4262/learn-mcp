@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import { catalog } from "../db/database";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolResult } from "./result";
@@ -60,6 +61,7 @@ export function registerDescribeSchema(server: McpServer, tenant: TenantContext)
       title: "Describe the sales database",
       description:
         "Describe the sales database's tables: their columns, types, primary keys, foreign keys and constraints, and what each table holds. Use this to explain how the data is organized, how tables relate, or why it is designed this way (normal forms). It returns structure only, no sales data; for numbers use answer_business_question.",
+      scopeChallenge: canRead,
       inputSchema: z.object({}),
       outputSchema: DescribeSchemaOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

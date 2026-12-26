@@ -1,6 +1,7 @@
 import { type Query, forTenant } from "../db/database";
 import { recordEvents } from "../events/record";
-import { companyOf, recheckTenant } from "../tenant";
+import { audit, safeError } from "../guard/log";
+import { type ServiceContext, type TenantContext, asService, companyOf, recheckTenant } from "../tenant";
 import { ImportMessage } from "./message";
 import { recordResults, saveRows } from "./save-rows";
 
@@ -53,8 +54,7 @@ export async function consumeImports(batch: MessageBatch): Promise<void> {
       await work(parsed.data);
       message.ack();
     } catch (error) {
-      const reason = error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
-      console.error(`org:${parsed.data.tenant.orgId} import ${parsed.data.importId} try ${message.attempts} failed: ${reason.replace(/postgres(ql)?:\/\/\S+/gi, "[connection string removed]")}`);
+      console.error(`org:${parsed.data.tenant.orgId} import ${parsed.data.importId} try ${message.attempts} failed: ${safeError(error)}`);
       message.retry();
     }
   }
@@ -63,10 +63,10 @@ export async function consumeImports(batch: MessageBatch): Promise<void> {
 // Runs work on a message's import, in one transaction for the envelope's company, if that import is
 // really there and still running. The import ID alone proves nothing: row-level security shows only
 // this company's imports, and the person must be the one who started it.
-async function withRunningImport(message: ImportMessage, work: (query: Query) => Promise<void>): Promise<void> {
+async function withRunningImport(message: ImportMessage, as: Pick<TenantContext, "orgId" | "tier"> | ServiceContext, work: (query: Query) => Promise<void>): Promise<void> {
   const { tenant: envelope, importId } = message;
   await forTenant(
-    await companyOf(envelope),
+    as,
     async (query) => {
       const [record] = await query<ImportRecord>(LOCK_IMPORT_SQL, [envelope.orgId, importId]);
       if (!record || record.created_by !== envelope.userId) {
@@ -84,13 +84,14 @@ async function save(message: ImportMessage): Promise<void> {
   const { orgId } = message.tenant;
   for (let attempt = 1; ; attempt++) {
     try {
-      return await withRunningImport(message, async (query) => {
+      return await withRunningImport(message, await companyOf(message.tenant), async (query) => {
         // Read the person's membership and role NOW, just before writing. They may have been removed
         // or demoted since the import started, and nothing in the message can say so.
         const person = await recheckTenant(message.tenant);
         if (person?.role !== "admin") {
           const reason = `The person who started this import is no longer ${person ? "an admin" : "a member"} of the company, so the remaining rows were not saved.`;
           await query(REFUSE_SQL, [orgId, message.importId, reason]);
+          audit(message.tenant, "import/save-rows", "forbidden");
           return;
         }
         const orderNumbers = await saveRows(query, orgId, message.importId, message.rows);
@@ -108,10 +109,11 @@ async function save(message: ImportMessage): Promise<void> {
 
 // The dead-letter queue: messages that ran out of retries. Their unfinished rows are marked failed, so
 // the import still finishes and the user learns which rows to import again. This saves no orders, so
-// it is the server's own bookkeeping, not something done with the person's rights.
+// it is the server's own bookkeeping. It runs as service:imports, not with the person's rights.
 async function giveUp(message: ImportMessage): Promise<void> {
-  await withRunningImport(message, async (query) => {
+  await withRunningImport(message, await asService("service:imports", message.tenant), async (query) => {
     await recordResults(query, message.tenant.orgId, message.importId, message.rows.map((r) => ({ row: r.row, reason: GAVE_UP })));
     await query(FINISH_SQL, [message.tenant.orgId, message.importId]);
   });
+  audit({ ...message.tenant, userId: "service:imports" }, "import/give-up", "ok");
 }

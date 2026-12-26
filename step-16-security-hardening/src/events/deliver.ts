@@ -1,8 +1,9 @@
 import { getCompanyEvents } from "../state";
-import { companyOf, recheckTenant, type TenantEnvelope } from "../tenant";
+import { asService, recheckTenant, type TenantEnvelope } from "../tenant";
 import { post } from "./callback";
 import { type DeliverMessage, EventMessage, MAX_BATCH, queueDeliveries } from "./queue";
 import { readEvent, readNewEvents } from "./read";
+import { safeError } from "../guard/log";
 
 // The events queue's consumer (step 15): finds the subscribers of new events, and calls their apps.
 // No tool call waits for any of this.
@@ -31,7 +32,7 @@ export async function consumeEvents(batch: MessageBatch): Promise<void> {
         if (done) return message.ack();
       } catch (error) {
         // Only the kind of problem: a database error's text can hold data, or a connection string.
-        console.error(`org:${tenant.orgId} ${kind} try ${message.attempts} failed: ${error instanceof Error ? error.name : "unknown error"}`);
+        console.error(`org:${tenant.orgId} ${kind} try ${message.attempts} failed: ${safeError(error)}`);
       }
       message.retry({ delaySeconds: WAITS[Math.min(message.attempts, WAITS.length) - 1] ?? 15 });
     }),
@@ -44,7 +45,7 @@ async function publish(cause: TenantEnvelope): Promise<true> {
   for (;;) {
     const from = await company.readFrom();
     if (from === null) return true; // nobody is subscribed
-    const { events, upTo, hasMore } = await readNewEvents(await companyOf(cause), from, PAGE);
+    const { events, upTo, hasMore } = await readNewEvents(await asService("service:events", cause), from, PAGE);
     const planned = await company.plan(events, upTo);
     // Marked only after the queue has them. If this stops halfway, the next publish sends the rest. A
     // message that goes out twice is noticed in deliver().

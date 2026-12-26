@@ -1,5 +1,6 @@
+import { ProtocolError } from "@modelcontextprotocol/server";
 import { getUserState } from "../state";
-import { WRITE_LIMIT } from "../state/user-state";
+import { READ_LIMITS, type ReadKind, WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant";
 import { stateUnavailable, toolError } from "./result";
 
@@ -28,4 +29,26 @@ export async function refuseOverLimit(tenant: TenantContext) {
     // something breaks isn't a limit.
     return stateUnavailable(error, "nothing was changed by this call");
   }
+}
+
+// Step 16: the limit on reading. src/guard/ calls it for every tool that only reads, and the other methods
+// that read company data (skills, tasks and events) call checkReadLimit.
+export async function refuseReadOverLimit(tenant: TenantContext, kind: ReadKind) {
+  try {
+    const result = await getUserState(tenant).countRead(kind);
+    if (result.allowed) return null;
+    const { calls, windowMs } = READ_LIMITS[kind];
+    const seconds = result.retryAfterSeconds;
+    return toolError(
+      `Read limit reached: at most ${calls} ${kind === "search" ? "searches" : "reads"} per user in any ${windowMs / 1000} seconds. ` +
+        `Try again in ${seconds} second${seconds === 1 ? "" : "s"}. Retrying sooner won't work.`,
+    );
+  } catch (error) {
+    return stateUnavailable(error, "nothing was read by this call");
+  }
+}
+
+export async function checkReadLimit(tenant: TenantContext): Promise<void> {
+  const refusal = await refuseReadOverLimit(tenant, "read");
+  if (refusal) throw new ProtocolError(-32029, refusal.content[0]!.text);
 }

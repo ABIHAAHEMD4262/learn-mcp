@@ -1,6 +1,7 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { LIST_ORDERS_SQL, type OrderRow, decodeCursor, encodeCursor, likeText } from "../sales/orders";
@@ -76,6 +77,8 @@ export function registerListOrders(server: McpServer, tenant: TenantContext): vo
         "Each page also says how many orders match in total and their total value, so never add up the rows yourself. Amounts are in the company's currency, which get_company_settings gives. Not for totals, trends or rankings by month, product or customer (use get_sales_summary, which shows a chart), and not for entering a new order (use open_order_form). " +
         "To see more, call again with nextCursor and the same filters. " +
         "Where the chat supports it, the user sees the result as an interactive orders table with a Load more button, so don't repeat every order in your reply: summarise what stands out.",
+      // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
+      ...{ scopeChallenge: canRead },
       inputSchema: ListOrdersInput,
       outputSchema: ListOrdersOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

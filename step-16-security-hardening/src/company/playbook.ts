@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Query, forTenant } from "../db/database";
+import { isOneCleanLine } from "../guard/text";
 import type { TenantContext } from "../tenant";
 import { DEFAULT_SETTINGS } from "./settings";
 
@@ -12,15 +13,13 @@ import { DEFAULT_SETTINGS } from "./settings";
 // An admin writes this text and every member's model reads it, so it is kept short and to one line,
 // and hidden characters (control, zero-width, text-direction and "tag" characters) are refused:
 // they could carry instructions that the admin reviewing the text can't see.
-const HIDDEN = /[\p{Cc}\u200B\u2028\u2029\u202A-\u202E\u2060-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
-
 const line = (max: number) =>
   z
     .string()
     .trim()
     .min(1)
     .max(max)
-    .refine((text) => !HIDDEN.test(text), { message: "Use one line of plain text: no line breaks, tabs or hidden characters." });
+    .refine(isOneCleanLine, { message: "Use one line of plain text: no line breaks, tabs or hidden characters." });
 
 export const ProductTerm = z.object({
   term: line(40).describe("A word or phrase the company uses, such as 'case' or 'A-grade'. At most 40 characters."),

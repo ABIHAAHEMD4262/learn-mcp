@@ -7,6 +7,9 @@
 # The deployed Worker gets its own value with `npx cf workers secrets update BETTER_AUTH_SECRET`, which you run yourself.
 BETTER_AUTH_SECRET=replace-with-your-own-random-secret
 
+# Another random string, made the same way. It seals the confirmations of destructive tools.
+CONFIRMATION_KEY=replace-with-another-random-secret
+
 # Local origin, so tokens issued by `npm run dev` are for http://localhost:8787/mcp.
 BETTER_AUTH_URL=http://localhost:8787
 

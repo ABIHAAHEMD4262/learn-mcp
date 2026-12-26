@@ -1,11 +1,13 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { canWrite } from "../auth/scopes";
 import { NotStarted, startReport } from "../reports/start";
 import type { TenantContext } from "../tenant";
 import { databaseUnavailable, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
 import { WIDGETS } from "../widgets";
+import { safeError } from "../guard/log";
 
 // Step 13, prompt 4: starts a year's sales report and answers at once. A Workflow builds it in the
 // background (src/reports/workflow.ts), and get_report_status says how it is going.
@@ -38,6 +40,8 @@ export function registerStartSalesReport(server: McpServer, tenant: TenantContex
         "This is the simple way to start one: prefer generate_sales_report, which covers any months and also a full year, and use this only if that one can't be used. For a quick question about sales, a trend or a chart, use get_sales_summary, which answers straight away. " +
         "It answers at once with a run ID, and the report is built in the background: a success here means it has STARTED, not that it is ready. " +
         "Use get_report_status with that ID to follow it. Call it once per request: every call starts another report.",
+      // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
+      ...{ scopeChallenge: canWrite },
       inputSchema: Input,
       outputSchema: Output,
       // Not read-only: it adds a report. Not destructive: it never changes an earlier one.
@@ -59,7 +63,7 @@ export function registerStartSalesReport(server: McpServer, tenant: TenantContex
         );
       } catch (error) {
         if (error instanceof NotStarted) {
-          console.error(`workflow error: ${error.message}`);
+          console.error(`workflow error: ${safeError(error)}`);
           return toolError("The report could not be started, so nothing was built. This is usually temporary: wait a moment and start it again.");
         }
         return databaseUnavailable(error, "the report was not started");

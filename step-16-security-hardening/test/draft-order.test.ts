@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { saveOrder } from "../src/sales/save-order";
 import { getUserState } from "../src/state";
 import type { TenantContext } from "../src/tenant";
-import { type Reply, addMember, asTenant, call, createUser, ensureCompany, mintToken, rpc } from "./helpers";
+import { type Reply, addMember, asTenant, call, callAndConfirm, createUser, ensureCompany, mintToken, rpc } from "./helpers";
 
 // Step 11, prompt 4: an order built over several calls, through /mcp, against step-16-dev.
 // Two throwaway companies, A and B, sell a product with the same name at different prices. Each
@@ -97,8 +97,8 @@ describe("the draft order", () => {
     ok(await call(token, "add_to_draft", { customer: SHOP_A, items: [{ product: TEA, quantity: 3 }, { product: RICE, quantity: 2 }] }));
     const { draft } = ok(await call(token, "add_to_draft", { items: [{ product: TEA.toUpperCase(), quantity: 0 }] }));
     expect(draft).toMatchObject({ lines: [{ product: RICE, quantity: 2 }] });
-    expect(ok(await call(token, "clear_draft"))).toEqual({ cleared: true });
-    expect(ok(await call(token, "clear_draft"))).toEqual({ cleared: false });
+    expect(ok(await callAndConfirm(token, "clear_draft"))).toEqual({ cleared: true });
+    expect(ok(await callAndConfirm(token, "clear_draft"))).toEqual({ cleared: false });
     expect(ok(await call(token, "view_draft"))).toEqual({ draft: null });
   });
 
@@ -188,7 +188,7 @@ describe("drafts across companies", () => {
     ok(await call(inA, "add_to_draft", { customer: SHOP_A, items: [{ product: TEA, quantity: 1 }] }));
     expect(ok(await call(inB, "view_draft"))).toEqual({ draft: null });
     refused(await call(inB, "submit_draft"));
-    ok(await call(inB, "clear_draft"));
+    ok(await callAndConfirm(inB, "clear_draft"));
     expect(ok(await call(inA, "view_draft")).draft).toMatchObject({ customer: SHOP_A });
 
     // B's draft can't use A's customer: the same error as a made-up name.

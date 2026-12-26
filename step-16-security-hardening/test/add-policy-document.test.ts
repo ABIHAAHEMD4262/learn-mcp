@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_RULES } from "../src/search/split";
 import { TEST_MODEL } from "../src/search/test-embedder";
-import { type Reply, addMember, asTenant, call, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
+import { type Reply, addMember, asTenant, call, callAndConfirm, createUser, ensureCompany, rpc, tokenFor } from "./helpers";
 
 // Step 08, prompt 6: add_policy_document, against step-16-dev.
 //
@@ -74,7 +74,7 @@ function refused(reply: Reply, label: string): string {
   return reply.result?.content?.[0]?.text ?? reply.error?.message ?? "";
 }
 
-const add = (token: string, name: string, text: string) => call(token, "add_policy_document", { name, text });
+const add = (token: string, name: string, text: string) => callAndConfirm(token, "add_policy_document", { name, text });
 
 describe("add_policy_document", () => {
   it("an admin adds a document, one passage per rule, and search cites it", async () => {
