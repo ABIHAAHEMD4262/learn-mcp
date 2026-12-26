@@ -1,0 +1,2 @@
+# The temporary file scripts/first-deploy.ts writes a secret to, and deletes.
+.deploy-secrets.tmp

@@ -1,0 +1,25 @@
+{
+  "about": "Step 8's retrieval question set: six questions per company, five that its policies answer and one they don't. expect is the passage that answers it (document = file name without .md, line = rule number), or \"abstain\". Questions are worded the way a salesperson would ask, not copied from the rules.",
+  "questions": [
+    { "company": "shared", "question": "What's the biggest discount I can give someone placing their first order?", "expect": { "document": "discounts", "line": 1 } },
+    { "company": "shared", "question": "Can a customer send back a box they already opened?", "expect": { "document": "returns", "line": 2 } },
+    { "company": "shared", "question": "Who pays postage when goods are returned?", "expect": { "document": "returns", "line": 4 } },
+    { "company": "shared", "question": "How much unpaid invoicing can a customer on terms build up?", "expect": { "document": "credit-terms", "line": 3 } },
+    { "company": "shared", "question": "Can a customer combine two discounts on one order?", "expect": { "document": "discounts", "line": 4 } },
+    { "company": "shared", "question": "What time does the warehouse open on Saturdays?", "expect": "abstain" },
+    { "company": "enterprise", "question": "What's the biggest discount I can give someone placing their first order?", "expect": { "document": "discounts", "line": 1 } },
+    { "company": "enterprise", "question": "How long do established customers have to pay an invoice?", "expect": { "document": "credit-terms", "line": 2 } },
+    { "company": "enterprise", "question": "Is there a charge when a customer pays late?", "expect": { "document": "credit-terms", "line": 6 } },
+    { "company": "enterprise", "question": "A product arrived broken. What do we do?", "expect": { "document": "returns", "line": 3 } },
+    { "company": "enterprise", "question": "Who signs off on a discount bigger than 15 percent?", "expect": { "document": "discounts", "line": 3 } },
+    { "company": "enterprise", "question": "Can I bring my dog to the office?", "expect": "abstain" }
+  ],
+  "productCodes": {
+    "about": "Three questions that name a product the way a customer reads it off the box. They compare search by meaning (find_products, on descriptions) with search by words (on product names). Hybrid search is added only if this shows it helps.",
+    "questions": [
+      { "question": "Do we have LED bulb (4 pack) in stock?", "expect": "LED bulb (4 pack)" },
+      { "question": "price for Wood screws (100)", "expect": "Wood screws (100)" },
+      { "question": "Shipping labels (100)", "expect": "Shipping labels (100)" }
+    ]
+  }
+}

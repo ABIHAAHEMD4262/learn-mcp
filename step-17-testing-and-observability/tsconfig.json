@@ -1,0 +1,20 @@
+{
+  // TypeScript only type-checks this project (noEmit). The Cloudflare CLI (cf) builds the code with Vite.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    // Worker runtime and binding types come from `cf workers types` (.cloudflare/types); node types from @types/node.
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    // The scripts/ files run directly in Node, which needs the .ts at the end of local imports.
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "cloudflare.config.ts", "vite.config.ts", "vite.widgets.config.ts", "tenant-databases.ts", ".cloudflare/types"]
+}
