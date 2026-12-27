@@ -9,6 +9,7 @@ import { READ_LIMITS } from "../src/state/user-state";
 import { type TenantContext, checkService } from "../src/tenant";
 import { tablesWritten } from "../src/tenant/service";
 import { type Reply, WITH_TASKS, MCP_URL, addMember, call, callAndConfirm, createUser, ensureCompany, mintToken, rawRpc, rpc } from "./helpers";
+import { forTenant } from "../src/db/database";
 
 // Step 16, prompts 5 and 6: hidden characters, injected instructions, limits, the audit log and the
 // service identity. Nothing here needs Neon.
@@ -197,6 +198,21 @@ describe("problems in the logs (step 17)", () => {
     expect(problem).toMatchObject({ problem: true, errorType: "connection", message: "Error: Connection terminated unexpectedly" });
     const line = calls.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).find((l) => l.action === "list_orders");
     expect(line).toMatchObject({ result: "failed", errorType: "connection", orgId: org, userId: admin.userId });
+  });
+
+  // Found in the live logs: closing our own connection after a good call was logged as a problem.
+  it("report a connection that drops while we use it, but not one that we close ourselves", async () => {
+    const dropped = (client: Client) => client.emit("error", new TypeError("This socket has been closed."));
+    vi.spyOn(Client.prototype, "connect").mockImplementation(() => Promise.resolve());
+    vi.spyOn(Client.prototype, "end").mockImplementation(async function (this: Client) { dropped(this); });
+    const query = vi.spyOn(Client.prototype, "query").mockImplementation(async () => ({ rows: [] }));
+    const problems = vi.spyOn(console, "error").mockImplementation(() => {});
+    await forTenant({ orgId: org, tier: "shared" }, (ask) => ask("SELECT 1", []));
+    expect(problems.mock.calls).toEqual([]);
+
+    query.mockImplementation(async function (this: Client) { dropped(this); return { rows: [] }; });
+    await forTenant({ orgId: org, tier: "shared" }, (ask) => ask("SELECT 1", []));
+    expect(problems.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>)[0]).toMatchObject({ where: "database connection error", errorType: "connection" });
   });
 
   it("name the kinds that need a different reaction", () => {

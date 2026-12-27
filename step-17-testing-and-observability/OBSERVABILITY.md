@@ -64,3 +64,35 @@ Claude can also look from the command line:
 2. **`queue/...` lines with a rising `attempt`:** a message keeps failing. After its last try it goes to the dead-letter queue, and `import/give-up` is logged.
 3. **`report/fail`:** a step ran out of tries. The `problem` line just before it says why.
 4. **One slow tool:** open one of its traces, and see which span takes the time.
+
+## 5. A real example
+
+On 2026-12-27 the eval run asked the live server for the sales summary, signed in as Alice. The log line said
+`get_sales_summary`, `ok`, 2621 ms. Its trace showed where the work was:
+
+```text
+POST /mcp
+├─ d1_all, d1_first                 is this user still a member, and with which role?
+└─ tool: get_sales_summary
+   ├─ durable_object_subrequest     the call limit of this user
+   └─ database: transaction
+      ├─ database: connect
+      └─ database: query (3 times)
+```
+
+The same look found a mistake of ours: every good call also wrote a `problem` line, "This socket has been closed".
+It was the server closing its own connection after the work was done. Such false alarms hide the real ones, so
+`src/db/database.ts` no longer reports a connection that we close ourselves, and `test/guard.test.ts` checks it.
+
+The numbers per tool, for the last hour (Git Bash):
+
+```bash
+npx cf o11y telemetry query --query-id tools --view calculations --ignore-series \
+  --timeframe-from $(node -p 'Date.now() - 3600000') --timeframe-to $(node -p 'Date.now()') \
+  --parameters-filters '[{"key":"$metadata.service","operation":"eq","type":"string","value":"learn-mcp-step-17"},{"key":"audit","operation":"eq","type":"boolean","value":true}]' \
+  --parameters-calculations '[{"operator":"count","alias":"calls"},{"operator":"p95","key":"durationMs","keyType":"number","alias":"p95"}]' \
+  --parameters-group-bys '[{"type":"string","value":"action"},{"type":"string","value":"result"}]'
+```
+
+For the log lines themselves, use `--view events` and leave out the last two options. To see one whole request, take
+`$metadata.traceId` from a line and use it as the only filter.

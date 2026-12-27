@@ -30,6 +30,9 @@ async function withClient<T>(connectionString: string, work: (client: Client) =>
   try {
     return await work(client);
   } finally {
+    // From here on we are the ones hanging up, and on Cloudflare the closing socket reports that as an
+    // error. The work is done by now, so logging it would be a false alarm on every single call.
+    client.removeAllListeners("error").on("error", () => {});
     await client.end().catch(() => {});
   }
 }
