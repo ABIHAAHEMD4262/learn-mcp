@@ -1,0 +1,5 @@
+# The temporary file scripts/first-deploy.ts writes a secret to, and deletes.
+.deploy-secrets.tmp
+
+# Sign-ins of the test people (scripts/live.ts)
+.tokens/

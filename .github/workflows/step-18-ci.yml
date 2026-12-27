@@ -1,0 +1,204 @@
+# Step 18: from a push to production (step-18-deploy-and-test/plan.md, section 4).
+#
+#   test ──> build ──> staging ──> evals ──> production
+#   every    main      main        only in a release     only after Abiha approves
+#   push     only      only        started by hand
+#
+# A release is started by hand: Actions > "Step 18 pipeline" > Run workflow, on main. The evals cost about
+# 0.30 dollars, so an ordinary push doesn't run them.
+#
+# Secrets of this repository (Settings > Secrets and variables > Actions):
+#   STEP18_DEV_CONNECTOR_DATABASE_URL, STEP18_DEV_MIGRATION_DATABASE_URL   the Neon branch step-18-dev
+#   STEP18_CLOUDFLARE_API_TOKEN, STEP18_CLOUDFLARE_ACCOUNT_ID              the deploys
+#   STEP18_STAGING_ALICE_PASSWORD, STEP18_STAGING_BOB_PASSWORD             two made-up people on staging
+#   STEP18_ANTHROPIC_API_KEY                                               the evals
+# The environment "step-18-production" (Settings > Environments) has Abiha as its required reviewer.
+name: Step 18 pipeline
+
+on:
+  push:
+    paths:
+      - step-18-deploy-and-test/**
+      # Notes and pictures at the top of the folder change nothing that runs.
+      - "!step-18-deploy-and-test/*.md"
+      - "!step-18-deploy-and-test/*.png"
+      - .github/workflows/step-18-ci.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, such as v1.0.1 (see CHANGELOG.md)"
+        required: true
+
+permissions:
+  contents: read
+
+# One run at a time: two runs would share the Neon test branch, and could deploy in the wrong order.
+concurrency:
+  group: step-18-pipeline
+
+defaults:
+  run:
+    working-directory: step-18-deploy-and-test
+
+env:
+  CF_SEND_TELEMETRY: "false"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CONNECTOR_DATABASE_URL: ${{ secrets.STEP18_DEV_CONNECTOR_DATABASE_URL }}
+      MIGRATION_DATABASE_URL: ${{ secrets.STEP18_DEV_MIGRATION_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - name: The database secrets are there, and point at the same Neon branch
+        run: |
+          if [ -z "$CONNECTOR_DATABASE_URL" ] || [ -z "$MIGRATION_DATABASE_URL" ]; then
+            echo "Add the two STEP18_DEV secrets named at the top of this workflow. Without them the cross-tenant tests can't run."
+            exit 1
+          fi
+          node -e '
+            const at = (name) => new URL(process.env[name]);
+            const host = (name) => at(name).hostname.replace("-pooler", "");
+            if (host("CONNECTOR_DATABASE_URL") !== host("MIGRATION_DATABASE_URL")) throw "The two secrets point at different Neon branches. Both must be step-18-dev.";
+            if (at("CONNECTOR_DATABASE_URL").username !== "mcp_connector") throw "The connector secret must sign in as mcp_connector.";
+          '
+      - run: npm ci
+      - run: npm run build:widgets
+      - run: npm run typecheck
+      # Every test, with the cross-tenant suite in test/tenancy/.
+      - run: npx vitest run
+
+  # Built once, here. Staging and production later deploy exactly these files. No secret is in this job,
+  # because the files can be downloaded by anybody who can see this public repository.
+  build:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Build for staging and for production
+        run: |
+          npm run build:staging
+          mkdir -p ../builds/staging ../builds/production
+          cp -r .cloudflare/output/v1 ../builds/staging/v1
+          rm -rf .cloudflare/output
+          npm run build:production
+          cp -r .cloudflare/output/v1 ../builds/production/v1
+      - name: Both hold the same code. Only the settings differ
+        run: diff -r ../builds/staging/v1/workers/default/bundle ../builds/production/v1/workers/default/bundle
+      - name: No connection string is in them
+        run: "! grep -rlE 'postgres(ql)?://[^ \"]+:[^ \"]+@' ../builds"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: builds
+          if-no-files-found: error
+
+  staging:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: step-18-staging
+      url: https://learn-mcp-step-18-staging.abiha-mcp-3.workers.dev/mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: builds
+          path: builds
+      - name: Deploy the staging build
+        run: |
+          mkdir -p .cloudflare/output
+          cp -r ../builds/staging/v1 .cloudflare/output/v1
+          npx cf deploy --prebuilt --mode staging --no-provision --message "Commit ${GITHUB_SHA::7}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STEP18_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STEP18_CLOUDFLARE_ACCOUNT_ID }}
+      - name: Sign in as Alice and Bob
+        run: npm run login:staging
+        env:
+          STAGING_ALICE_PASSWORD: ${{ secrets.STEP18_STAGING_ALICE_PASSWORD }}
+          STAGING_BOB_PASSWORD: ${{ secrets.STEP18_STAGING_BOB_PASSWORD }}
+      - name: No company sees another's data
+        run: npm run isolation
+      - name: The answers match the oracle
+        run: npm run verify
+
+  evals:
+    needs: staging
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - run: npm run login:staging
+        env:
+          STAGING_ALICE_PASSWORD: ${{ secrets.STEP18_STAGING_ALICE_PASSWORD }}
+          STAGING_BOB_PASSWORD: ${{ secrets.STEP18_STAGING_BOB_PASSWORD }}
+      - name: The 30 evals, no worse than the last release
+        run: node scripts/evals.ts
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.STEP18_ANTHROPIC_API_KEY }}
+      - name: Show the results on the run's page
+        if: always()
+        run: cat evals/results/*.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  production:
+    needs: evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The approval: this job waits until Abiha clicks "Approve and deploy".
+    environment:
+      name: step-18-production
+      url: https://learn-mcp-step-18.abiha-mcp-3.workers.dev/mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: builds
+          path: builds
+      - name: Release the production build, first to 10% of the calls
+        run: |
+          mkdir -p .cloudflare/output
+          cp -r ../builds/production/v1 .cloudflare/output/v1
+          npm run release -- "--tag=${VERSION}-${GITHUB_SHA::7}"
+        env:
+          # Through the environment, never pasted into the script: the version is typed by a person.
+          VERSION: ${{ inputs.version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STEP18_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STEP18_CLOUDFLARE_ACCOUNT_ID }}
