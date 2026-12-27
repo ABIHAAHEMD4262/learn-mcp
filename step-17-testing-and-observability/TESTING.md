@@ -13,7 +13,7 @@ What this server needs tested, what is tested already, and what step 17 adds. Wr
 
 ## What is tested today
 
-There are 37 test files. They run in the Workers runtime. 21 of them also need the Neon branch `step-17-dev`.
+There are 39 test files. They run in the Workers runtime. 22 of them also need the Neon branch `step-17-dev`.
 
 | Part | Tested by | Still missing |
 | --- | --- | --- |
@@ -22,19 +22,19 @@ There are 37 test files. They run in the Workers runtime. 21 of them also need t
 | Skills and the company playbook | `tenancy/skills.test.ts` | Nothing |
 | Prompts | The server has none since step 5 | Nothing |
 | Durable Objects: drafts, limits, subscriptions | `user-state`, `write-limit`, `company-events` | Nothing |
-| Queue: order imports | `bulk-import` checks the sending, `import-consumer` checks the receiving | The whole path in one test |
+| Queue: order imports | `bulk-import` checks the sending, `import-consumer` checks the receiving | Nothing: `import-journey` tests the whole path |
 | Queue: events | `event-delivery`, `event-outbox`, `event-flow`, `webhook-callback` | A real app that receives an event |
 | Workflow and tasks | `report-workflow`, `report-tools`, `report-tasks` | Nothing |
 | Sign-in, roles and scopes | `auth`, `scopes`, `confirm`, `tenant` | Nothing |
-| Company isolation | `tenancy/cross-tenant`, `tenants`, `isolation`, `query-scope`, `privileges` | It runs only on my computer, not on every push |
-| Logs | `guard.test.ts`: who, what, when, result, no secrets | How long a call took, and the kind of error |
+| Company isolation | `tenancy/cross-tenant`, `tenants`, `isolation`, `query-scope`, `privileges` | Nothing: GitHub runs it on every push |
+| Logs | `guard.test.ts`: who, what, when, how long, result, kind of error, no secrets | Nothing |
 
 ## What step 17 adds
 
 1. **A real MCP client.** Today the tests write each MCP message by hand. New tests use the official client, as two users of two companies. They also connect the older way (`initialize`), because an app may still use it.
 2. **One import from start to finish.** Send the file, let the queue save the rows, read the status. Company B must not see it.
 3. **An eval set.** 30 questions from a manager and from staff, each with the tool, the main arguments and the widget we expect. About 24 only read, and 6 change something. The ones that change something are only checked for the choice, never run by the script.
-4. **Better logs.** Each call also says how long it took and the kind of error. The same request ID follows the work into the queues and the workflow. A test checks that no secret, name or email is in a log line.
+4. **Better logs** (`OBSERVABILITY.md`). Each call also says how long it took and the kind of error. The same request ID follows the work into the queues and the workflow. A test checks that no secret, name or email is in a log line.
 5. **An architecture check.** `scripts/check-architecture.sh` stops a change that crosses a boundary in `ARCHITECTURE.md`.
 6. **CI.** Typecheck, tests, isolation tests, the policy search eval and the architecture check run on GitHub on every push.
 7. **The running app.** A browser check, and at least ten business answers that I work out myself, written in `VERIFICATION.md`.
