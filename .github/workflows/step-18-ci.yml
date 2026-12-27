@@ -11,7 +11,7 @@
 #   STEP18_DEV_CONNECTOR_DATABASE_URL, STEP18_DEV_MIGRATION_DATABASE_URL   the Neon branch step-18-dev
 #   STEP18_CLOUDFLARE_API_TOKEN, STEP18_CLOUDFLARE_ACCOUNT_ID              the deploys
 #   STEP18_STAGING_ALICE_PASSWORD, STEP18_STAGING_BOB_PASSWORD             two made-up people on staging
-#   STEP18_ANTHROPIC_API_KEY                                               the evals
+#   ANTHROPIC_API_KEY                                               the evals
 # The environment "step-18-production" (Settings > Environments) has Abiha as its required reviewer.
 name: Step 18 pipeline
 
@@ -60,16 +60,21 @@ jobs:
       - name: Architecture check
         run: bash scripts/check-architecture.sh
       - name: The database secrets are there, and point at the same Neon branch
+        # It names the secret that is wrong, and never shows a value.
         run: |
-          if [ -z "$CONNECTOR_DATABASE_URL" ] || [ -z "$MIGRATION_DATABASE_URL" ]; then
-            echo "Add the two STEP18_DEV secrets named at the top of this workflow. Without them the cross-tenant tests can't run."
-            exit 1
-          fi
           node -e '
-            const at = (name) => new URL(process.env[name]);
-            const host = (name) => at(name).hostname.replace("-pooler", "");
-            if (host("CONNECTOR_DATABASE_URL") !== host("MIGRATION_DATABASE_URL")) throw "The two secrets point at different Neon branches. Both must be step-18-dev.";
-            if (at("CONNECTOR_DATABASE_URL").username !== "mcp_connector") throw "The connector secret must sign in as mcp_connector.";
+            const stop = (why) => { console.log("::error::" + why); process.exit(1); };
+            const read = (name) => {
+              const value = process.env[name];
+              if (!value) stop("The secret STEP18_DEV_" + name + " is missing. Add it under Repository secrets, not under an environment.");
+              if (!/^postgres(ql)?:\/\//.test(value) || !URL.canParse(value)) stop("The secret STEP18_DEV_" + name + " is not a connection string. It must start with postgresql:// and have no name or quotes around it.");
+              return new URL(value);
+            };
+            const connector = read("CONNECTOR_DATABASE_URL");
+            const migration = read("MIGRATION_DATABASE_URL");
+            const host = (url) => url.hostname.replace("-pooler", "");
+            if (connector.username !== "mcp_connector") stop("STEP18_DEV_CONNECTOR_DATABASE_URL must sign in as mcp_connector.");
+            if (host(connector) !== host(migration)) stop("The two secrets point at different Neon branches. Both must be step-18-dev.");
           '
       - run: npm ci
       - run: npm run build:widgets
@@ -167,7 +172,7 @@ jobs:
       - name: The 30 evals, no worse than the last release
         run: node scripts/evals.ts
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.STEP18_ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Show the results on the run's page
         if: always()
         run: cat evals/results/*.md >> "$GITHUB_STEP_SUMMARY" || true
