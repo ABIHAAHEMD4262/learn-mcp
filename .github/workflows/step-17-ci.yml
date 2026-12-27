@@ -41,6 +41,15 @@ jobs:
             echo "Add the two Neon secrets named at the top of this workflow. Without them the cross-tenant tests can't run."
             exit 1
           fi
+      # Two different branches make the tests fail in strange ways, and one could be the live one.
+      - name: Both secrets point at the same Neon branch
+        run: |
+          node -e '
+            const host = (name) => new URL(process.env[name]).hostname.replace("-pooler", "");
+            const user = (name) => new URL(process.env[name]).username;
+            if (host("CONNECTOR_DATABASE_URL") !== host("MIGRATION_DATABASE_URL")) throw "The two secrets point at different Neon branches. Both must be step-17-dev.";
+            if (user("CONNECTOR_DATABASE_URL") !== "mcp_connector") throw "The connector secret must sign in as mcp_connector.";
+          '
       - run: npm ci
       - run: npm run build:widgets
       - run: npm run typecheck
