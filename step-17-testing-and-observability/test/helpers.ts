@@ -68,7 +68,7 @@ export type Reply = {
     isError?: boolean;
     content?: { type: string; text: string }[];
     structuredContent?: Record<string, unknown>;
-    tools?: { name: string; annotations?: Record<string, unknown>; inputSchema?: { properties?: object } }[];
+    tools?: { name: string; description?: string; annotations?: Record<string, unknown>; inputSchema?: { properties?: object } }[];
   };
   error?: { code: number; message: string };
 };

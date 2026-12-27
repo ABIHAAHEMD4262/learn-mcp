@@ -1,3 +1,4 @@
+import { logProblem } from "../guard/log";
 import { env } from "cloudflare:workers";
 import {
   type CallToolResult,
@@ -125,7 +126,7 @@ export async function askFirst(
   } catch (error) {
     // The codec's message is one fixed word (malformed, mac, expired or bind), so it is safe to log.
     // The caller isn't told which one it was.
-    console.warn(`confirmation refused (${tool}, request ${tenant.requestId}): ${error instanceof Error ? error.message : "unknown"}`);
+    logProblem(`confirmation refused: ${tool}`, error, tenant);
     return toolError(`This confirmation is not valid: it is too old, was changed, or belongs to another request. ${NOT_DONE} Call ${tool} again without it to get a new question.`);
   }
 

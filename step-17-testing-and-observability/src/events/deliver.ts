@@ -3,7 +3,8 @@ import { asService, recheckTenant, type TenantEnvelope } from "../tenant";
 import { post } from "./callback";
 import { type DeliverMessage, EventMessage, MAX_BATCH, queueDeliveries } from "./queue";
 import { readEvent, readNewEvents } from "./read";
-import { safeError } from "../guard/log";
+import { audit, ids, logProblem } from "../guard/log";
+import { span } from "../guard/trace";
 
 // The events queue's consumer (step 15): finds the subscribers of new events, and calls their apps.
 // No tool call waits for any of this.
@@ -23,16 +24,20 @@ export async function consumeEvents(batch: MessageBatch): Promise<void> {
     batch.messages.map(async (message) => {
       const parsed = EventMessage.safeParse(message.body);
       if (!parsed.success) {
-        console.error(`event message ${message.id} dropped: it doesn't have the expected shape`);
+        logProblem("event message dropped", new Error("It does not have the expected shape."));
         return message.ack();
       }
       const { tenant, kind } = parsed.data;
+      const began = Date.now();
       try {
-        const done = gaveUp ? await giveUp(parsed.data) : kind === "publish" ? await publish(tenant) : await deliver(parsed.data);
+        const done = await span(`queue message: event ${kind}`, { orgId: tenant.orgId, requestId: tenant.requestId, attempt: message.attempts }, () =>
+          gaveUp ? giveUp(parsed.data) : kind === "publish" ? publish(tenant) : deliver(parsed.data),
+        );
+        audit(tenant, `queue/event-${kind}`, done ? "ok" : "failed", { durationMs: Date.now() - began, attempt: message.attempts, ...(!done && { errorType: "not_delivered" }) });
         if (done) return message.ack();
       } catch (error) {
         // Only the kind of problem: a database error's text can hold data, or a connection string.
-        console.error(`org:${tenant.orgId} ${kind} try ${message.attempts} failed: ${safeError(error)}`);
+        logProblem(`event ${kind}`, error, { ...ids(tenant), attempt: message.attempts });
       }
       message.retry({ delaySeconds: WAITS[Math.min(message.attempts, WAITS.length) - 1] ?? 15 });
     }),
@@ -90,7 +95,7 @@ async function deliver({ tenant: envelope, subscriptionId, messageId }: DeliverM
 // The dead-letter queue: every try failed. The app can still ask for the event itself, from the last
 // position it remembers. A "publish" that failed needs nothing: its events wait in the outbox.
 async function giveUp(message: EventMessage): Promise<true> {
-  console.error(`org:${message.tenant.orgId} ${message.kind} given up after every try`);
+  logProblem(`event ${message.kind}`, new Error("Given up after every try."), ids(message.tenant));
   if (message.kind === "deliver") await getCompanyEvents(message.tenant).giveUp(message.messageId);
   return true;
 }

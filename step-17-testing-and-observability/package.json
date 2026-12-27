@@ -16,7 +16,11 @@
     "db:connector-password": "node --env-file=.dev.vars scripts/connector-password.ts",
     "embed": "node --env-file=.dev.vars scripts/embed.ts",
     "db:explain": "node --env-file=.dev.vars scripts/explain-search.ts",
-    "eval:retrieval": "node --env-file-if-exists=.dev.vars scripts/eval-retrieval.ts"
+    "eval:retrieval": "node --env-file-if-exists=.dev.vars scripts/eval-retrieval.ts",
+    "evals": "node --env-file=.dev.vars scripts/evals.ts",
+    "login": "node scripts/login.ts",
+    "verify": "node scripts/verify.ts",
+    "check:architecture": "bash scripts/check-architecture.sh"
   },
   "dependencies": {
     "@better-auth/mcp": "1.7.29",
@@ -31,8 +35,10 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@cloudflare/vite-plugin": "2.0.1",
     "@cloudflare/vitest-plugin": "1.10.4",
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",

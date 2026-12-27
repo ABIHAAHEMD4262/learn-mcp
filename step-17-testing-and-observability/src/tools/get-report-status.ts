@@ -55,12 +55,12 @@ const Output = z.object({
     .describe("null: the user has not started any report."),
 });
 
-function summarize(report: SalesReport, { from, to }: Period): string {
+function summarize(report: SalesReport, { from, to }: Period, currency: string): string {
   if (report.orders === 0) return `There were no sales from ${from} to ${to}.`;
   const best = report.months.reduce((a, b) => (b.revenue > a.revenue ? b : a));
   const top = (rows: { name: string; revenue: number }[]) => rows.slice(0, 3).map((r) => `${r.name} (${r.revenue.toFixed(2)})`).join(", ");
   return [
-    `${from} to ${to}: ${report.orders} orders, revenue ${report.revenue.toFixed(2)}, average order ${report.averageOrderValue.toFixed(2)}.`,
+    `${from} to ${to}: ${report.orders} orders, revenue ${report.revenue.toFixed(2)}, average order ${report.averageOrderValue.toFixed(2)}. Amounts are in ${currency}.`,
     `- Best month: ${best.month} (${best.revenue.toFixed(2)})`,
     `- Top products: ${top(report.topProducts.map((p) => ({ name: p.product, revenue: p.revenue })))}`,
     `- Top customers: ${top(report.topCustomers.map((c) => ({ name: c.customer, revenue: c.revenue })))}`,
@@ -81,16 +81,16 @@ function describe(status: ReportStatus): string {
         failed: `${name} could not be finished. It was at: ${status.currentStep}. ${status.statusReason ?? ""}`,
         cancelled: `${name} was cancelled before it was built. ${status.statusReason ?? ""}`,
       }[status.status].trim();
-  return status.report ? `${line}\n${summarize(status.report, status.period)}` : line;
+  return status.report ? `${line}\n${summarize(status.report, status.period, status.currency)}` : line;
 }
 
 // The result for one report. A finished task (src/tasks/) returns exactly this too, so a report reads
 // the same in every client.
 export function reportResult(status: ReportStatus) {
-  const { runId, year, period, currentStep, statusReason, startedAt, stalled, report } = status;
+  const { runId, year, period, currentStep, statusReason, startedAt, stalled, currency, report } = status;
   // The year is already in the status.
   const result = report && (({ year: _, ...numbers }) => numbers)(report);
-  return toolResult(describe(status), { report: { runId, year, ...period, status: status.status, currentStep, statusReason, startedAt, stalled, result } });
+  return toolResult(describe(status), { report: { runId, year, ...period, status: status.status, currentStep, statusReason, startedAt, stalled, currency, result } });
 }
 
 export function registerGetReportStatus(server: McpServer, tenant: TenantContext): void {
@@ -100,9 +100,9 @@ export function registerGetReportStatus(server: McpServer, tenant: TenantContext
     {
       title: "Check a sales report",
       description:
-        "How a sales report started with start_sales_report or generate_sales_report is going: its status, the step it is on and, once it is built, its numbers. " +
+        "How a sales report started with generate_sales_report is going: its status, the step it is on and, once it is built, its numbers. " +
         "Use it after starting a report, or when the user asks whether a report is ready or what it says. While the status is running, wait about 10 seconds between checks. " +
-        "The user can see reports they started and published ones; admins can see all of the company's. Amounts are in the company's currency, which get_company_settings gives. " +
+        "The user can see reports they started and published ones; admins can see all of the company's. Amounts are in the currency it names. " +
         "Use the totals it returns: don't add them up yourself.",
       // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
       ...{ scopeChallenge: canRead },

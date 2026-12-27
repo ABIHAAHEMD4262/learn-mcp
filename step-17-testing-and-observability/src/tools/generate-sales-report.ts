@@ -9,13 +9,12 @@ import { NotStarted, startReport } from "../reports/start";
 import { newTask } from "../tasks";
 import { supportsForms, supportsTasks } from "../tasks/capabilities";
 import type { TenantContext } from "../tenant";
-import { databaseUnavailable, toolError, toolResult } from "./result";
+import { databaseUnavailable, serverProblem, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
 import { WIDGETS } from "../widgets";
-import { safeError } from "../guard/log";
 
-// Step 14, prompt 3: the step 13 report as an MCP task. It starts the same Workflow as
-// start_sales_report. A client with the Tasks extension gets a task handle and follows it with
+// Step 14, prompt 3: the step 13 report as an MCP task. Step 17 removed start_sales_report, which did the
+// same for one year only (evals/tool-review.md). A client with the Tasks extension gets a task handle and follows it with
 // tasks/get; any other client gets the run ID in words, and follows it with get_report_status.
 //
 // Prompt 4: a report over more than a year asks first. With Tasks and forms the task itself asks the
@@ -87,8 +86,7 @@ export function registerGenerateSalesReport(server: McpServer, tenant: TenantCon
         runId = await startReport(tenant, { period, askFirst: taskAsks });
       } catch (error) {
         if (error instanceof NotStarted) {
-          console.error(`workflow error: ${safeError(error)}`);
-          return toolError("The report could not be started, so nothing was built. This is usually temporary: wait a moment and start it again.");
+          return serverProblem("workflow error", error, undefined, "The report could not be started, so nothing was built. This is usually temporary: wait a moment and start it again.");
         }
         return databaseUnavailable(error, "the report was not started");
       }

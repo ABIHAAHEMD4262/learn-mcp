@@ -8,9 +8,8 @@ import { forTenant } from "../db/database";
 import { embed, toVectorLiteral } from "../search/embed";
 import { COUNT_RULES_SQL, DELETE_DOCUMENT_SQL, INSERT_DOCUMENT_SQL, INSERT_PASSAGES_SQL } from "../search/queries";
 import { MAX_DOCUMENT_CHARACTERS, MAX_RULES, splitIntoPassages } from "../search/split";
-import { databaseUnavailable, toolError, toolResult } from "./result";
+import { databaseUnavailable, serverProblem, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
-import { safeError } from "../guard/log";
 
 // Step 08, prompt 6: let a company admin add or replace one sales policy document.
 //
@@ -103,8 +102,7 @@ export function registerAddPolicyDocument(server: McpServer, tenant: TenantConte
       try {
         ({ model, vectors } = await embed(env, split.passages.map((p) => p.content)));
       } catch (error) {
-        console.error(`embedding error: ${safeError(error)}`);
-        return toolError("The search service could not read the document right now, so nothing was changed. This is usually temporary: try again in a moment.");
+        return serverProblem("embedding error", error, undefined, "The search service could not read the document right now, so nothing was changed. This is usually temporary: try again in a moment.");
       }
 
       let replaced: boolean;

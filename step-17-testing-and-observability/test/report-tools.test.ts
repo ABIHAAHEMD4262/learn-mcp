@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Reply, addMember, asTenant, call, callAndConfirm, createUser, ensureCompany, mintToken, rpc } from "./helpers";
 
-// Step 13, prompt 4: start_sales_report and get_report_status, through /mcp, against step-17-dev. Prompt 5: approve_report too.
+// Step 13, prompt 4: generate_sales_report and get_report_status, through /mcp, against step-17-dev. Prompt 5: approve_report too.
 // The first test runs a real Workflow from start to end; the others write reports straight into the
 // table, in every state one can be in.
 
@@ -61,13 +61,13 @@ function ok(reply: Reply) {
 }
 const status = async (token: string, runId?: string) => call(token, "get_report_status", runId ? { runId } : {});
 
-describe("start_sales_report", () => {
+describe("generate_sales_report", () => {
   it("answers at once with a run ID; the run then builds the report, and the status tool shows it", async () => {
     await using runs = await introspectWorkflow(env.SALES_REPORTS);
     const rita = await person("member", A);
     const token = await rita.token(A);
-    const started = ok(await call(token, "start_sales_report", { year: 2025 }));
-    expect(started.data).toMatchObject({ year: 2025, status: "running" });
+    const started = ok(await call(token, "generate_sales_report", { from: "2025-01", to: "2025-12" }));
+    expect(started.data).toMatchObject({ from: "2025-01-01", to: "2025-12-31", status: "running" });
     expect(started.text).toContain("isn't ready yet");
 
     const [run] = await runs.get();
@@ -75,7 +75,7 @@ describe("start_sales_report", () => {
     const runId = started.data!.runId as string;
     const done = ok(await status(token, runId));
     expect(done.report).toMatchObject({
-      runId, year: 2025, status: "ready", statusReason: null, stalled: false,
+      runId, year: 2025, status: "ready", statusReason: null, stalled: false, currency: "USD",
       result: { orders: 3, revenue: 27, averageOrderValue: 9, topProducts: [{ product: "Tea", units: 6, revenue: 27 }], topCustomers: [{ customer: "Corner Shop", orders: 3 }] },
     });
     expect(done.text).toContain("waits for an admin's approval");
@@ -85,17 +85,17 @@ describe("start_sales_report", () => {
   it("the run carries the envelope of the signed-in person, whatever the arguments say", async () => {
     const create = vi.spyOn(env.SALES_REPORTS, "create").mockResolvedValue({} as WorkflowInstance);
     const rita = await person("member", A);
-    ok(await call(await rita.token(A), "start_sales_report", { year: 2025, orgId: B, userId: "someone-else" }));
+    ok(await call(await rita.token(A), "generate_sales_report", { from: "2025-01", to: "2025-12", orgId: B, userId: "someone-else" }));
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0]![0]).toMatchObject({ params: { year: 2025, tenant: { orgId: A, userId: rita.userId, requestId: expect.any(String) } } });
   });
 
-  it("refuses a year that hasn't started, or isn't a year, and starts nothing", async () => {
+  it("refuses months that haven't started, or aren't months, and starts nothing", async () => {
     const create = vi.spyOn(env.SALES_REPORTS, "create");
     const token = await (await person("member", A)).token(A);
-    for (const year of [new Date().getUTCFullYear() + 1, 1999, 2025.5, "2025; DROP TABLE reports"]) {
-      const reply = await call(token, "start_sales_report", { year });
-      expect(reply.result?.isError ?? Boolean(reply.error), String(year)).toBe(true);
+    for (const month of [`${new Date().getUTCFullYear() + 1}-01`, "1999-01", "2025-13", "2025-01; DROP TABLE reports"]) {
+      const reply = await call(token, "generate_sales_report", { from: month, to: month });
+      expect(reply.result?.isError ?? Boolean(reply.error), month).toBe(true);
     }
     expect(create).not.toHaveBeenCalled();
     expect(ok(await status(token)).report).toBeNull();
@@ -104,7 +104,7 @@ describe("start_sales_report", () => {
   it("if the run can't be started, says so and marks the report failed, so nobody waits for it", async () => {
     vi.spyOn(env.SALES_REPORTS, "create").mockRejectedValue(new Error("internal-workflows-host down"));
     const token = await (await person("member", A)).token(A);
-    const reply = await call(token, "start_sales_report", { year: 2025 });
+    const reply = await call(token, "generate_sales_report", { from: "2025-01", to: "2025-12" });
     expect(reply.result?.isError).toBe(true);
     expect(JSON.stringify(reply)).not.toContain("internal-workflows-host");
     expect(ok(await status(token)).report).toMatchObject({ status: "failed", result: null });
@@ -167,7 +167,7 @@ describe("get_report_status", () => {
     const tools = (await rpc(token, "tools/list")).result?.tools ?? [];
     const notes = (name: string) => tools.find((t) => t.name === name)?.annotations;
     expect(notes("get_report_status")).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
-    expect(notes("start_sales_report")).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
+    expect(notes("generate_sales_report")).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
   });
 });
 
@@ -179,7 +179,7 @@ describe("approve_report", () => {
     const starter = await (await person("member", A)).token(A);
     const boss = await person("admin", A);
     const admin = await boss.token(A);
-    const runId = ok(await call(starter, "start_sales_report", { year: 2025 })).data!.runId as string;
+    const runId = ok(await call(starter, "generate_sales_report", { from: "2025-01", to: "2025-12" })).data!.runId as string;
     const [run] = await runs.get();
     await run!.waitForStepResult({ name: "save report" });
 

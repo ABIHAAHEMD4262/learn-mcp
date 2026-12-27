@@ -60,7 +60,7 @@ export function registerDescribeSchema(server: McpServer, tenant: TenantContext)
     {
       title: "Describe the sales database",
       description:
-        "Describe the sales database's tables: their columns, types, primary keys, foreign keys and constraints, and what each table holds. Use this to explain how the data is organized, how tables relate, or why it is designed this way (normal forms). It returns structure only, no sales data; for numbers use answer_business_question.",
+        "Describe the sales database's tables: their columns, types, primary keys, foreign keys and constraints, and what each table holds. Use this to explain which tables there are, how the data is organized and how tables relate. For why it is designed this way, or what normalization fixed, use compare_designs. It returns structure only, no sales data.",
       scopeChallenge: canRead,
       inputSchema: z.object({}),
       outputSchema: DescribeSchemaOutput,

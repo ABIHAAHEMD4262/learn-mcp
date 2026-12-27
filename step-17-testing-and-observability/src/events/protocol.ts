@@ -4,7 +4,7 @@ import type { TenantContext } from "../tenant";
 import { EVENTS, EventArguments, type EventName, describeEvents } from "./definitions";
 import { readEventsAfter } from "./read";
 import { subscribe, unsubscribe } from "./subscribe";
-import { audit, safeError } from "../guard/log";
+import { audit, logProblem } from "../guard/log";
 import { checkReadLimit } from "../tools/write-limit";
 
 // Step 15: the MCP Events extension. https://github.com/modelcontextprotocol/ext-events
@@ -78,7 +78,7 @@ function parseCursor(cursor: string | null | undefined): number | null {
 // logs, and the app gets no internal details.
 function hidden(error: unknown, message: string): ProtocolError {
   if (error instanceof ProtocolError) return error;
-  console.error(`events error: ${safeError(error)}`);
+  logProblem("events error", error);
   return new ProtocolError(ProtocolErrorCode.InternalError, message);
 }
 
@@ -120,7 +120,7 @@ export function registerEvents(server: McpServer, tenant: TenantContext): void {
     await checkReadLimit(tenant);
     try {
       const subscription = await subscribe(tenant, { name, url, secret, after, maxAgeMs: params.maxAgeMs, ttlMs: params.ttlMs });
-      audit(tenant, "events/subscribe", "ok", ctx.http?.authInfo?.clientId);
+      audit(tenant, "events/subscribe", "ok", { app: ctx.http?.authInfo?.clientId });
       return { ...DONE, ...subscription };
     } catch (error) {
       throw hidden(error, "The subscription could not be saved just now. Try again in a moment.");
@@ -137,7 +137,7 @@ export function registerEvents(server: McpServer, tenant: TenantContext): void {
       throw hidden(error, "The subscription could not be ended just now. Try again in a moment.");
     }
     if (!found) throw new ProtocolError(NOT_FOUND, "NotFound: you have no such subscription.", { kind: "subscription" });
-    audit(tenant, "events/unsubscribe", "ok", ctx.http?.authInfo?.clientId);
+    audit(tenant, "events/unsubscribe", "ok", { app: ctx.http?.authInfo?.clientId });
     return DONE;
   });
 }

@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { safeError } from "../src/guard/log";
+import { errorType, safeError } from "../src/guard/log";
 import { DATA_IN_DESCRIPTION, DATA_NOTE, oneLine, problemInInput } from "../src/guard/text";
 import { getUserState } from "../src/state";
 import { READ_LIMITS } from "../src/state/user-state";
@@ -167,7 +167,12 @@ describe("the audit log", () => {
       [admin.userId, "remove_member", "failed"],
     ]);
     for (const line of heard.lines()) {
-      expect(Object.keys(line).sort()).toEqual(["action", "app", "at", "audit", "orgId", "requestId", "result", "userId"]);
+      // Every call says how long it took, except one the app may not make, which never starts. Only a
+      // failed one has a reason.
+      const more = [...(line.result === "no_scope" ? [] : ["durationMs"]), ...(line.result === "failed" ? ["errorType"] : [])];
+      expect(Object.keys(line).sort()).toEqual(["action", "app", "at", "audit", ...more, "orgId", "requestId", "result", "userId"].sort());
+      if (line.result !== "no_scope") expect(line.durationMs).toBeGreaterThanOrEqual(0);
+      if (line.result === "failed") expect(line.errorType).toBe("refused_input");
       expect(line).toMatchObject({ orgId: org, app: "test-client", at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
     }
     // No arguments, names, emails, tokens or confirmations.
@@ -182,6 +187,29 @@ describe("the audit log", () => {
   });
 });
 
+describe("problems in the logs (step 17)", () => {
+  it("are one JSON line with the kind of error, and the audit line names the same kind", async () => {
+    vi.spyOn(Client.prototype, "connect").mockImplementation(() => Promise.reject(new Error("Connection terminated unexpectedly")));
+    const problems = vi.spyOn(console, "error").mockImplementation(() => {});
+    const calls = vi.spyOn(console, "log").mockImplementation(() => {});
+    await call(admin.token, "list_orders", {});
+    const problem = problems.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).find((l) => l.where === "database error");
+    expect(problem).toMatchObject({ problem: true, errorType: "connection", message: "Error: Connection terminated unexpectedly" });
+    const line = calls.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).find((l) => l.action === "list_orders");
+    expect(line).toMatchObject({ result: "failed", errorType: "connection", orgId: org, userId: admin.userId });
+  });
+
+  it("name the kinds that need a different reaction", () => {
+    const withCode = (code: string, message = "x") => Object.assign(new Error(message), { code });
+    expect(errorType(new Error("Query read timeout"))).toBe("timeout");
+    expect(errorType(withCode("57014"))).toBe("timeout");
+    expect(errorType(withCode("23505"))).toBe("postgres_23505");
+    expect(errorType(new Error("This socket has been closed."))).toBe("connection");
+    expect(errorType(new TypeError("x is not a function"))).toBe("TypeError");
+    expect(errorType("text")).toBe("unknown");
+  });
+});
+
 describe("error messages in the logs", () => {
   it("lose connection strings, tokens and emails", () => {
     const text = safeError(new Error("connect postgresql://bob:hunter2@db.example/x failed for ann@example.com with Bearer abc.def and eyJhbGciOi.eyJzdWIi.c2ln"));
@@ -190,13 +218,11 @@ describe("error messages in the logs", () => {
     expect(safeError({ headers: { authorization: "x" } })).toBe("unknown error");
   });
 
-  it("every error in src/ is logged through safeError, and nothing is logged as a whole object", () => {
+  it("only src/guard/log.ts writes to the logs, so every line has its shape and its cleaning", () => {
     const sources = import.meta.glob<string>("../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
     for (const [file, text] of Object.entries(sources)) {
-      for (const line of text.split("\n").filter((l) => /console\.\w+\(/.test(l) && /\berror\b(?!\()/.test(l.replace(/console\.error|"[^"]*"/g, "")))) {
-        if (file.includes("/confirm/")) continue; // the codec's own fixed words
-        if (/\$\{(?!safeError)[^}]*error\b/.test(line) || /,\s*error\b/.test(line)) expect.fail(`${file}: ${line.trim()}`);
-      }
+      if (!file.endsWith("/src/guard/log.ts")) expect(text, file).not.toMatch(/\bconsole\.\w+\(/);
     }
   });
 });

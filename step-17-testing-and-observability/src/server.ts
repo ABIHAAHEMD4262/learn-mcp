@@ -25,7 +25,6 @@ import { guardTools } from "./guard";
 import { registerReportTasks } from "./tasks";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
-import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerWidgetResources } from "./widgets";
 
@@ -61,7 +60,6 @@ export function createServer(context: McpRequestContext): McpServer {
   registerBulkImportOrders(server, tenant);
   registerGetImportStatus(server, tenant);
   // Step 13: a yearly report, built in the background by a Workflow.
-  registerStartSalesReport(server, tenant);
   registerGetReportStatus(server, tenant);
   // Step 14: the same Workflow as an MCP task, for clients with the Tasks extension.
   registerGenerateSalesReport(server, tenant);

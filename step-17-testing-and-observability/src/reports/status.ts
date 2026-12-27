@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from "../company/settings";
 import { forTenant } from "../db/database";
 import type { TenantContext } from "../tenant";
 import type { Period } from "./period";
@@ -23,6 +24,8 @@ export type ReportStatus = {
   // Whether the caller started it. Only they can answer the question a big report asks.
   mine: boolean;
   ordersFound: number | null;
+  // The company's currency now, for the amounts in the report.
+  currency: string;
   report: SalesReport | null;
 };
 
@@ -35,6 +38,7 @@ const REPORT_SQL = `
          COALESCE(r.period_from, make_date(r.report_year, 1, 1))::text AS period_from,
          COALESCE(r.period_to, make_date(r.report_year, 12, 31))::text AS period_to,
          r.created_by = $2 AS mine, r.created_by = $2 OR $3::boolean AS manages, r.orders_found,
+         (SELECT trim(s.currency) FROM company_settings s WHERE s.org_id = $1) AS currency,
          r.status = 'running' AND r.updated_at < now() - interval '1 day' AS stalled
   FROM reports r
   WHERE r.org_id = $1
@@ -46,7 +50,7 @@ const REPORT_SQL = `
 type ReportRow = {
   id: string; year: number; status: ReportStatus["status"]; current_step: string; status_reason: string | null;
   report: SalesReport | null; created_at: Date; updated_at: Date; period_from: string; period_to: string;
-  mine: boolean; manages: boolean; orders_found: number | null; stalled: boolean;
+  mine: boolean; manages: boolean; orders_found: number | null; currency: string | null; stalled: boolean;
 };
 
 // null: there is no such report for this caller. One they may not see looks exactly the same as none.
@@ -66,6 +70,7 @@ export async function readReportStatus(tenant: TenantContext, runId?: string): P
     manages: row.manages,
     mine: row.mine,
     ordersFound: row.orders_found,
+    currency: row.currency ?? DEFAULT_SETTINGS.currency,
     report: row.report,
   };
 }

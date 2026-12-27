@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
+import { Currency, currencyOf } from "../company/settings";
 import { forTenant } from "../db/database";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
 import { QUESTIONS, ROW_CAP, type Row } from "../sales/questions";
@@ -12,8 +13,7 @@ import { databaseUnavailable, toolError, toolResult } from "./result";
 const DEFAULT_TOP = 10;
 const MAX_TOP = 25;
 
-// Each grouping reuses a reviewed query from answer_business_question, so the two tools can
-// never disagree about a number. Months come back in order (at most ROW_CAP of them); products
+// Each grouping runs a reviewed query (src/sales/questions.ts). Months come back in order (at most ROW_CAP of them); products
 // and customers come back ranked by revenue, top N only, with the rest summed as "everything else".
 const GROUPINGS = {
   month: { question: QUESTIONS.monthly_revenue, label: "month", ranked: false },
@@ -41,6 +41,7 @@ const Cell = z.union([z.string(), z.number(), z.null()]);
 
 const SummaryOutput = z.object({
   groupBy: z.enum(GROUPING_NAMES),
+  currency: Currency,
   period: PeriodOutput,
   totals: z.object({
     orders: z.number().int(),
@@ -66,7 +67,7 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
         "Totals for the signed-in user's company's sales, optionally for a date range: the number of orders, revenue and average order value, broken down by month, by product or by customer. " +
         "Choose this when the user asks how sales are going, wants a trend, a comparison or a ranking, or asks for a chart or graph: 'how did we do each month this year', 'chart our sales', 'what sells best', 'who are our biggest customers'. " +
         "Use groupBy month for trends over time, product for what sells, customer for who buys. " +
-        "Amounts are in the company's currency, which get_company_settings gives. Use the totals it returns: don't add up, average or work out percentages from the rows yourself. " +
+        "Amounts are in the currency it names. Use the totals it returns: don't add up, average or work out percentages from the rows yourself. " +
         "Not for seeing individual orders (use list_orders, which shows a table) or entering a new order (use open_order_form). " +
         "Where the chat supports it, the user sees the result as a bar chart they can switch between month, product and customer, so describe the main points rather than repeating every number.",
       // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
@@ -87,12 +88,15 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
 
       let groups: Row[];
       let totals: Totals;
+      let currency: string;
       try {
         // Both queries in one transaction, so the groups and the totals see the same data.
-        const [groupRows, totalRows] = await forTenant(tenant, async (query) => [
+        const [groupRows, totalRows, money] = await forTenant(tenant, async (query) => [
           await query<Row>(grouping.question.sql, groupParams),
           await query<Totals>(QUESTIONS.average_order_value.sql, base),
+          await currencyOf(query, tenant.orgId),
         ] as const);
+        currency = money;
         groups = groupRows;
         totals = totalRows[0] ?? { orders: 0, revenue: 0, average_order_value: 0 };
       } catch (error) {
@@ -110,7 +114,7 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
       const period = describePeriod(from, to);
       const header =
         `Sales ${period}: ${totals.orders} orders, revenue ${totals.revenue.toFixed(2)}, ` +
-        `average order ${totals.average_order_value.toFixed(2)}.`;
+        `average order ${totals.average_order_value.toFixed(2)}. Amounts are in ${currency}.`;
       const body =
         groups.length === 0
           ? "No sales in this period."
@@ -121,6 +125,7 @@ export function registerGetSalesSummary(server: McpServer, tenant: TenantContext
 
       return toolResult(`${header}\n${body}`, {
         groupBy,
+        currency,
         period: { from: from ?? null, to: to ?? null },
         totals: { orders: totals.orders, revenue: totals.revenue, averageOrderValue: totals.average_order_value },
         groups,

@@ -24,7 +24,7 @@ const DEMO_MARK = "Lakeside Grocers"; // a demo customer, in both databases
 const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   describe_schema: [{}],
   list_recent_events: [{}, { event: "order.created", limit: 50 }, { after: "0", limit: 50 }],
-  answer_business_question: ["monthly_revenue", "best_customers", "top_products", "largest_orders", "revenue_by_city"].map((question) => ({ question, limit: 20 })),
+  answer_business_question: ["largest_orders", "revenue_by_city", "revenue_by_category", "slow_movers", "inactive_customers"].map((question) => ({ question, limit: 20 })),
   compare_designs: ["customer_cities", "revenue_by_category", "product_prices"].map((comparison) => ({ comparison })),
   list_orders: [{}, { pageSize: 50 }, { customer: "zz" }, { product: "zz" }],
   get_sales_summary: ["month", "product", "customer"].map((groupBy) => ({ groupBy, top: 25 })),
@@ -41,9 +41,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   bulk_import_orders: [],
   // Read-only. Imports of other people and companies are in test/import-status.test.ts.
   get_import_status: [{}],
-  // Step 13: writes. Its cross-company cases, and other companies' reports, are in test/report-tools.test.ts.
-  start_sales_report: [],
-  // Step 14: writes. Its cross-company cases are in test/report-tasks.test.ts.
+  // Steps 13 and 14: writes. The cross-company cases are in test/report-tools.test.ts and test/report-tasks.test.ts.
   generate_sales_report: [],
   approve_report: [],
   get_report_status: [{}],

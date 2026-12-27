@@ -38,3 +38,6 @@ CLOUDFLARE_ACCOUNT_ID=replace-with-your-account-id
 # Optional: EMBEDDINGS=test makes `npm run dev` and `npm run embed` use the test embedder instead of
 # bge-m3 (no network). Leave it out to use the real model.
 # EMBEDDINGS=test
+
+# npm run evals (step 17): a key from console.anthropic.com. Only this computer uses it, never the deployed Worker.
+ANTHROPIC_API_KEY=

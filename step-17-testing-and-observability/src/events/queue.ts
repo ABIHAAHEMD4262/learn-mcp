@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { type TenantContext, type TenantEnvelope, tenantEnvelope } from "../tenant";
 import type { PlannedDelivery } from "../state/company-events";
-import { safeError } from "../guard/log";
+import { ids, logProblem } from "../guard/log";
+import { span } from "../guard/trace";
 
 // The events queue (step 15). This is the only file that sends to it (test/architecture.test.ts checks).
 //
@@ -43,9 +44,9 @@ export const publishNow = (tenant: TenantContext) => publish(tenantEnvelope(tena
 async function publish(tenant: TenantEnvelope, delaySeconds: number): Promise<void> {
   const message: EventMessage = { kind: "publish", tenant };
   try {
-    await env.EVENTS_QUEUE.send(message, { delaySeconds });
+    await span("queue send: event publish", { orgId: tenant.orgId, requestId: tenant.requestId }, () => env.EVENTS_QUEUE.send(message, { delaySeconds }));
   } catch (error) {
-    console.error(`org:${tenant.orgId} publish message not sent: ${safeError(error)}`);
+    logProblem("event publish message not sent", error, ids(tenant));
   }
 }
 

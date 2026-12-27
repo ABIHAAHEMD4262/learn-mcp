@@ -4,7 +4,7 @@ import { MCP_URL, WITH_TASKS, addMember, createUser, mintToken, rawRpc, rpc } fr
 
 // Step 16, prompt 3: what an app may do with a person's token (src/auth/scopes.ts).
 
-const WRITE = ["add_to_draft", "clear_draft", "create_order", "generate_sales_report", "start_sales_report", "submit_draft"];
+const WRITE = ["add_to_draft", "clear_draft", "create_order", "generate_sales_report", "submit_draft"];
 const ADMIN = [
   "add_policy_document", "approve_report", "bulk_import_orders", "invite_member",
   "list_company_members", "remove_member", "update_company_playbook", "update_company_settings",

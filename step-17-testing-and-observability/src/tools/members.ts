@@ -4,9 +4,8 @@ import { canAdminister } from "../auth/scopes";
 import { MembershipError, inviteMember, removeMember } from "../auth/membership";
 import { askFirst, confirmationToken, orQuestion } from "../confirm";
 import type { TenantContext } from "../tenant";
-import { toolError, toolResult } from "./result";
+import { serverProblem, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
-import { safeError } from "../guard/log";
 
 // invite_member and remove_member: admin only, always in the caller's own company (from the
 // verified token). People are named by email, never by an internal user or company ID.
@@ -35,8 +34,7 @@ const ADMINS_ONLY = (what: string) =>
 
 function failure(error: unknown, tenant: TenantContext, what: string) {
   if (error instanceof MembershipError) return toolError(error.message);
-  console.error(`membership error (org ${tenant.orgId}, request ${tenant.requestId}): ${safeError(error)}`);
-  return toolError(`The member could not be ${what} just now. This is usually temporary: try again in a moment.`);
+  return serverProblem("membership error", error, tenant, `The member could not be ${what} just now. This is usually temporary: try again in a moment.`);
 }
 
 export function registerMemberTools(server: McpServer, tenant: TenantContext): void {

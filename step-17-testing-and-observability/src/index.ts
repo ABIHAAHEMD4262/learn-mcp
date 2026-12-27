@@ -60,7 +60,7 @@ const protectedMcp = requireMcpAuth(
     const tenant = await resolveTenant(claims, requestId);
     if (!tenant) {
       const known = (value: unknown) => (typeof value === "string" ? value : "unknown");
-      audit({ orgId: known(claims.org_id), userId: known(claims.sub), requestId }, "connect", "forbidden", known(claims.azp));
+      audit({ orgId: known(claims.org_id), userId: known(claims.sub), requestId }, "connect", "forbidden", { app: known(claims.azp) });
       return notAMember();
     }
 

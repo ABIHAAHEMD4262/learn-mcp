@@ -2,10 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { canAdminister } from "../auth/scopes";
 import { MEMBER_LIST_LIMIT, listMembers } from "../auth/companies";
-import { safeError } from "../guard/log";
 import { oneLine } from "../guard/text";
 import type { TenantContext } from "../tenant";
-import { toolError, toolResult } from "./result";
+import { serverProblem, toolError, toolResult } from "./result";
 
 // An admin-only tool, to show a role check at work. Everyone sees it in tools/list, so a member
 // who asks for it gets a clear "admins only" answer instead of a mystery; the check itself runs
@@ -55,8 +54,7 @@ export function registerListCompanyMembers(server: McpServer, tenant: TenantCont
       try {
         members = await listMembers(tenant.orgId);
       } catch (error) {
-        console.error(`member list error: ${safeError(error)}`);
-        return toolError("The member list could not be read just now. This is usually temporary: try again in a moment.");
+        return serverProblem("member list error", error, undefined, "The member list could not be read just now. This is usually temporary: try again in a moment.");
       }
 
       const truncated = members.length > MEMBER_LIST_LIMIT;

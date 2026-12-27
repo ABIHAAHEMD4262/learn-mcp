@@ -1,6 +1,7 @@
+import { span } from "../guard/trace";
 import { Client } from "pg";
 import { type ServiceContext, type TenantContext, checkService } from "../tenant";
-import { safeError } from "../guard/log";
+import { logProblem } from "../guard/log";
 import { connectionStringFor } from "../tenant/router";
 
 // The business database: Neon Postgres, reached through Cloudflare Hyperdrive (step 06).
@@ -44,9 +45,9 @@ async function connect(connectionString: string, triesLeft = 2): Promise<Client>
   // A dropped connection emits "error" on the Client. Without a listener that is an unhandled
   // error that crashes the request; with one, it is logged (never with any row data) and the
   // query in flight fails normally.
-  client.on("error", (error) => console.error(`database connection error: ${safeError(error)}`));
+  client.on("error", (error) => logProblem("database connection error", error));
   try {
-    await client.connect();
+    await span("database: connect", {}, () => client.connect());
     return client;
   } catch (error) {
     client.end().catch(() => {});
@@ -82,7 +83,7 @@ export async function forTenant<T>(
 ): Promise<T> {
   // The tenant router picks the database: the shared one for shared-tier companies, the company's
   // own for an enterprise company. Everything below is the same for both.
-  return withClient(await connectionStringFor(ctx), async (client) => {
+  return span("database: transaction", { orgId: ctx.orgId, mode }, async () => withClient(await connectionStringFor(ctx), async (client) => {
     await client.query(mode === "write" ? "BEGIN READ WRITE" : "BEGIN READ ONLY");
     try {
       // One round trip, two settings for this transaction only:
@@ -98,7 +99,8 @@ export async function forTenant<T>(
       const query: Query = async <Row>(text: string, params: unknown[]) => {
         // Work with no person behind it may write only the tables its service needs (step 16).
         if ("service" in ctx) checkService(ctx.service, text);
-        return (await client.query(text, params)).rows as Row[];
+        // The span has the kind of statement only: never its text with values, and never the values.
+        return span("database: query", { statement: text.trim().split(/\s/, 1)[0] }, async () => (await client.query(text, params)).rows as Row[]);
       };
       const result = await work(query);
       await client.query("COMMIT");
@@ -107,7 +109,7 @@ export async function forTenant<T>(
       await client.query("ROLLBACK").catch(() => {});
       throw error;
     }
-  });
+  }));
 }
 
 // For queries that read no company data, only Postgres's own catalog (describe_schema). It still

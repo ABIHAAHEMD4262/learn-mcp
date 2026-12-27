@@ -2,7 +2,8 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type Workflo
 import { NonRetryableError } from "cloudflare:workflows";
 import { z } from "zod";
 import { type Query, forTenant } from "../db/database";
-import { audit, safeError } from "../guard/log";
+import { audit, ids, logProblem } from "../guard/log";
+import { span } from "../guard/trace";
 import { type ServiceContext, type TenantContext, type TenantEnvelope, asService, companyOf, recheckTenant } from "../tenant";
 import { APPROVAL_EVENT, Approval } from "./approve";
 import { CONFIRMATION_EVENT, Confirmation } from "./confirm";
@@ -169,7 +170,7 @@ export class GenerateSalesReport extends WorkflowEntrypoint<Env, ReportParams> {
       // A step ran out of tries. Tell the user in plain words; the real error goes to the logs and to
       // the run's own record. Safe to repeat: a row that has already ended is left alone.
       await step.do("record failure", RETRY_LONGER, async () => {
-        console.error(`org:${tenant.orgId} report ${reportId} failed: ${safeError(error)}`);
+        logProblem("sales report", error, { ...ids(tenant), reportId });
         await forTenant(await asService("service:reports", tenant), (query) => query(END_SQL, [tenant.orgId, reportId, "failed", FAILED, tenant.userId]), "write");
         audit({ ...tenant, userId: "service:reports" }, "report/fail", "ok");
       });
@@ -189,7 +190,7 @@ async function onReport<T>(
   as?: ServiceContext,
 ): Promise<T> {
   const company: Pick<TenantContext, "orgId" | "tier"> | ServiceContext = as ?? (await companyOf(envelope));
-  return forTenant(
+  return span("workflow step: sales report", { orgId: envelope.orgId, requestId: envelope.requestId, reportId }, () => forTenant(
     company,
     async (query) => {
       const [record] = await query<{ status: ReportStatus["status"]; created_by: string }>(LOCK_REPORT_SQL, [envelope.orgId, reportId]);
@@ -197,7 +198,7 @@ async function onReport<T>(
       return work(query, record.status);
     },
     "write",
-  );
+  ));
 }
 
 // The person's answer about a big report has arrived, or the time is up (payload null). Only a clear yes
@@ -236,6 +237,7 @@ async function saveReport(envelope: TenantEnvelope, reportId: string, report: Sa
       return { status: "refused" };
     }
     await query(SAVE_SQL, [envelope.orgId, reportId, JSON.stringify(report)]);
+    audit(envelope, "report/save", "ok");
     return { status: "ready" };
   });
 }

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { forTenant } from "../db/database";
+import { span } from "../guard/trace";
 import { type TenantContext, tenantEnvelope } from "../tenant";
 import type { Period } from "./period";
 import type { ReportParams } from "./workflow";
@@ -17,23 +18,21 @@ const NOT_STARTED_SQL = `
 // The Workflow run could not be started. Nothing was built, so starting again is safe.
 export class NotStarted extends Error {}
 
-// What to report on: a whole calendar year (start_sales_report), or some months (generate_sales_report).
+// What to report on: some months, from the first day of the first to the last day of the last.
 // askFirst: wait for the person's yes before building (./confirm.ts).
-export type ReportScope = { year: number } | { period: Period; askFirst?: boolean };
+export type ReportScope = { period: Period; askFirst?: boolean };
 
 // Returns the run's ID, which is also the report's ID and, for a client with Tasks, the task's ID. It
 // doesn't wait for the run.
-export async function startReport(tenant: TenantContext, scope: ReportScope): Promise<string> {
+export async function startReport(tenant: TenantContext, { period, askFirst = false }: ReportScope): Promise<string> {
   const runId = crypto.randomUUID();
-  const period = "period" in scope ? scope.period : undefined;
   // The year of a period is the one it begins in.
-  const year = "year" in scope ? scope.year : Number(scope.period.from.slice(0, 4));
-  const askFirst = "period" in scope && scope.askFirst === true;
-  const params: ReportParams = { tenant: tenantEnvelope(tenant), year, ...(period && { period }), ...(askFirst && { askFirst }) };
+  const year = Number(period.from.slice(0, 4));
+  const params: ReportParams = { tenant: tenantEnvelope(tenant), year, period, ...(askFirst && { askFirst }) };
   // The record goes first. The other way round, the run could begin before its report exists.
-  await forTenant(tenant, (query) => query(INSERT_REPORT_SQL, [tenant.orgId, runId, tenant.userId, year, period?.from ?? null, period?.to ?? null]), "write");
+  await forTenant(tenant, (query) => query(INSERT_REPORT_SQL, [tenant.orgId, runId, tenant.userId, year, period.from, period.to]), "write");
   try {
-    await env.SALES_REPORTS.create({ id: runId, params });
+    await span("workflow start: sales report", { orgId: tenant.orgId, requestId: tenant.requestId, reportId: runId }, () => env.SALES_REPORTS.create({ id: runId, params }));
   } catch (error) {
     // Mark it failed, so nobody waits for it. The Workflow saves only a report that is still running,
     // so if the run did start after all, it changes nothing.

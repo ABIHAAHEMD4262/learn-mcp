@@ -1,6 +1,7 @@
 import { type Query, forTenant } from "../db/database";
 import { recordEvents } from "../events/record";
-import { audit, safeError } from "../guard/log";
+import { audit, ids, logProblem } from "../guard/log";
+import { span } from "../guard/trace";
 import { type ServiceContext, type TenantContext, asService, companyOf, recheckTenant } from "../tenant";
 import { ImportMessage } from "./message";
 import { recordResults, saveRows } from "./save-rows";
@@ -46,15 +47,19 @@ export async function consumeImports(batch: MessageBatch): Promise<void> {
     const parsed = ImportMessage.safeParse(message.body);
     if (!parsed.success) {
       // Only this Worker sends to the queue, so this is a bug, and no retry will fix it.
-      console.error(`import message ${message.id} dropped: it doesn't have the expected shape`);
+      logProblem("import message dropped", new Error("It does not have the expected shape."));
       message.ack();
       continue;
     }
+    const { tenant, importId } = parsed.data;
+    const about = { orgId: tenant.orgId, requestId: tenant.requestId, importId, attempt: message.attempts };
+    const began = Date.now();
     try {
-      await work(parsed.data);
+      await span("queue message: import rows", { ...about, rows: parsed.data.rows.length }, () => work(parsed.data));
+      audit(tenant, "queue/import-rows", "ok", { durationMs: Date.now() - began, attempt: message.attempts });
       message.ack();
     } catch (error) {
-      console.error(`org:${parsed.data.tenant.orgId} import ${parsed.data.importId} try ${message.attempts} failed: ${safeError(error)}`);
+      logProblem("import rows", error, about);
       message.retry();
     }
   }
@@ -70,7 +75,7 @@ async function withRunningImport(message: ImportMessage, as: Pick<TenantContext,
     async (query) => {
       const [record] = await query<ImportRecord>(LOCK_IMPORT_SQL, [envelope.orgId, importId]);
       if (!record || record.created_by !== envelope.userId) {
-        console.error(`org:${envelope.orgId} import ${importId} ignored: this company and person have no such import`);
+        logProblem("import ignored", new Error("This company and person have no such import."), { ...ids(envelope), importId });
         return;
       }
       if (record.status !== "running") return; // refused, failed, or a repeat of the last message

@@ -5,9 +5,8 @@ import { askFirst, confirmationToken, orQuestion } from "../confirm";
 import { COLUMNS, CsvProblem, type CsvRow, MAX_CSV_BYTES, MAX_IMPORT_ROWS, readCsv } from "../imports/csv";
 import { NotQueued, startImport } from "../imports/start";
 import type { TenantContext } from "../tenant";
-import { databaseUnavailable, toolError, toolResult } from "./result";
+import { databaseUnavailable, serverProblem, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
-import { safeError } from "../guard/log";
 
 // Step 12, prompt 4: starts a bulk import and answers at once. The rows are saved in the background
 // by the queue's consumer (src/imports/consume.ts), and get_import_status says how it is going.
@@ -83,8 +82,7 @@ export function registerBulkImportOrders(server: McpServer, tenant: TenantContex
       } catch (error) {
         if (error instanceof CsvProblem) return toolError(`${error.message} Nothing was imported.`);
         if (error instanceof NotQueued) {
-          console.error(`queue error: ${safeError(error)}`);
-          return toolError("The import queue could not be reached, so nothing was imported. This is usually temporary: wait a moment and start the import again.");
+          return serverProblem("queue error", error, undefined, "The import queue could not be reached, so nothing was imported. This is usually temporary: wait a moment and start the import again.");
         }
         // Either way no row reached the queue, or the ones that did belong to an import marked failed.
         return databaseUnavailable(error, "nothing was imported");

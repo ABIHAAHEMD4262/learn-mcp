@@ -5,7 +5,7 @@ import { ORDERS_PER_PAGE, type SalesReport } from "../src/reports/totals";
 import { addMember, asTenant, call, createUser, ensureCompany, mintToken } from "./helpers";
 
 // Step 13, prompts 3 and 5: the report Workflow, against step-17-dev. Each test records a report the way
-// start_sales_report will, starts a real run in the local Workflows engine, and waits for it to end.
+// generate_sales_report will, starts a real run in the local Workflows engine, and waits for it to end.
 // A and B are on the shared tier; C has its own database.
 
 const SUFFIX = crypto.randomUUID().replaceAll("-", "").slice(0, 10);

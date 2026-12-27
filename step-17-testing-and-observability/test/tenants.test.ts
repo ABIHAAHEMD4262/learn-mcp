@@ -63,7 +63,7 @@ const EVENT_ROWS = (mark: string): [string, unknown[]][] => [
 ];
 
 const QUESTIONS = [
-  "monthly_revenue", "top_products", "best_customers", "revenue_by_category", "revenue_by_city",
+  "revenue_by_category", "revenue_by_city",
   "average_order_value", "largest_orders", "slow_movers", "inactive_customers", "price_changes",
 ];
 const COMPARISONS = ["customer_cities", "revenue_by_category", "product_prices"];
@@ -93,9 +93,7 @@ const TOOL_CASES: Record<string, Record<string, unknown>[]> = {
   bulk_import_orders: [],
   // Read-only. Imports of other people and companies are in test/import-status.test.ts.
   get_import_status: [{}],
-  // Step 13: writes. Its cross-company cases, and other companies' reports, are in test/report-tools.test.ts.
-  start_sales_report: [],
-  // Step 14: writes. Its cross-company cases are in test/report-tasks.test.ts.
+  // Steps 13 and 14: writes. The cross-company cases are in test/report-tools.test.ts and test/report-tasks.test.ts.
   generate_sales_report: [],
   approve_report: [],
   get_report_status: [{}],
@@ -383,8 +381,8 @@ describe("the data matrix: as company A, against company B", () => {
   // An empty answer would mean a query ran without the company set (outside forTenant), where
   // row-level security quietly hides every row.
   it.each([
-    ["answer_business_question", { question: "monthly_revenue" }, (s: Record<string, unknown>) => (s.rows as unknown[]).length],
-    ["answer_business_question", { question: "top_products" }, (s: Record<string, unknown>) => (s.rows as unknown[]).length],
+    ["answer_business_question", { question: "revenue_by_category" }, (s: Record<string, unknown>) => (s.rows as unknown[]).length],
+    ["answer_business_question", { question: "slow_movers" }, (s: Record<string, unknown>) => (s.rows as unknown[]).length],
     ["compare_designs", { comparison: "customer_cities" }, (s: Record<string, unknown>) => Math.min((s.flat as unknown[]).length, (s.normalized as unknown[]).length)],
     ["list_orders", {}, (s: Record<string, unknown>) => (s.orders as unknown[]).length],
     ["get_sales_summary", { groupBy: "month" }, (s: Record<string, unknown>) => (s.groups as unknown[]).length],

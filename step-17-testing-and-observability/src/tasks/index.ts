@@ -6,11 +6,10 @@ import { cancelReport, runHasDied } from "../reports/run";
 import { type ReportStatus, readReportStatus } from "../reports/status";
 import type { TenantContext } from "../tenant";
 import { reportResult } from "../tools/get-report-status";
-import { audit } from "../guard/log";
+import { audit, logProblem } from "../guard/log";
 import { asData } from "../guard/text";
 import { checkReadLimit } from "../tools/write-limit";
 import { TASKS_EXTENSION, supportsForms, supportsTasks } from "./capabilities";
-import { safeError } from "../guard/log";
 
 // Step 14: the MCP Tasks extension, for sales reports. https://modelcontextprotocol.io/extensions/tasks/overview
 // The SDK we use has no server side for this extension, so its methods are written here.
@@ -97,7 +96,7 @@ async function findTask(tenant: TenantContext, taskId: string): Promise<ReportSt
     status = await readReportStatus(tenant, taskId);
   } catch (error) {
     // Only the kind of problem goes to the logs, and the caller gets no internal details.
-    console.error(`task database error: ${safeError(error)}`);
+    logProblem("task database error", error);
     throw new ProtocolError(ProtocolErrorCode.InternalError, "The task could not be read. It carries on in the background: wait a moment and check again.");
   }
   if (!status?.manages) throw notFound();
@@ -144,10 +143,10 @@ export function registerReportTasks(server: McpServer, tenant: TenantContext): v
     try {
       await sendConfirmation(tenant, taskId, confirmed);
     } catch (error) {
-      console.error(`workflow event error: ${safeError(error)}`);
+      logProblem("workflow event error", error);
       throw new ProtocolError(ProtocolErrorCode.InternalError, "The answer could not be delivered, so the report still waits. Send the answer again in a moment.");
     }
-    audit(tenant, "tasks/update", "ok", ctx.http?.authInfo?.clientId);
+    audit(tenant, "tasks/update", "ok", { app: ctx.http?.authInfo?.clientId });
     return DONE;
   });
 
@@ -158,10 +157,10 @@ export function registerReportTasks(server: McpServer, tenant: TenantContext): v
     try {
       await cancelReport(tenant, taskId);
     } catch (error) {
-      console.error(`task database error: ${safeError(error)}`);
+      logProblem("task database error", error);
       throw new ProtocolError(ProtocolErrorCode.InternalError, "The task could not be cancelled just now. Check it, and cancel it again in a moment.");
     }
-    audit(tenant, "tasks/cancel", "ok", ctx.http?.authInfo?.clientId);
+    audit(tenant, "tasks/cancel", "ok", { app: ctx.http?.authInfo?.clientId });
     return DONE;
   });
 }

@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { canRead } from "../auth/scopes";
 import type { TenantContext } from "../tenant";
+import { Currency, currencyOf } from "../company/settings";
 import { forTenant } from "../db/database";
 import { LIST_ORDERS_SQL, type OrderRow, decodeCursor, encodeCursor, likeText } from "../sales/orders";
 import { PeriodInput, PeriodOutput, checkPeriod, describePeriod } from "../sales/period";
@@ -54,6 +55,7 @@ const OrderOutput = z.object({
 });
 
 const ListOrdersOutput = z.object({
+  currency: Currency,
   period: PeriodOutput,
   filters: z.object({ customer: z.string().nullable(), product: z.string().nullable() }),
   orders: z.array(OrderOutput).describe("This page, newest first."),
@@ -74,7 +76,7 @@ export function registerListOrders(server: McpServer, tenant: TenantContext): vo
       description:
         "List the signed-in user's company's individual orders, newest first, one page at a time, optionally filtered by date range, customer name and product name. " +
         "Choose this when the user wants to see, find or check specific orders: 'show me last week's orders', 'which orders did Lakeside place', 'find orders with mops'. " +
-        "Each page also says how many orders match in total and their total value, so never add up the rows yourself. Amounts are in the company's currency, which get_company_settings gives. Not for totals, trends or rankings by month, product or customer (use get_sales_summary, which shows a chart), and not for entering a new order (use open_order_form). " +
+        "Each page also says how many orders match in total and their total value, so never add up the rows yourself. Amounts are in the currency it names. Not for totals, trends or rankings by month, product or customer (use get_sales_summary, which shows a chart), and not for entering a new order (use open_order_form). " +
         "To see more, call again with nextCursor and the same filters. " +
         "Where the chat supports it, the user sees the result as an interactive orders table with a Load more button, so don't repeat every order in your reply: summarise what stands out.",
       // registerAppTool passes this on to registerTool, but its type does not list it, hence the spread.
@@ -106,8 +108,9 @@ export function registerListOrders(server: McpServer, tenant: TenantContext): vo
       ];
 
       let rows: OrderRow[];
+      let currency: string;
       try {
-        rows = await forTenant(tenant, (query) => query<OrderRow>(LIST_ORDERS_SQL, params));
+        [rows, currency] = await forTenant(tenant, async (query) => [await query<OrderRow>(LIST_ORDERS_SQL, params), await currencyOf(query, tenant.orgId)] as const);
       } catch (error) {
         return databaseUnavailable(error, "the orders could not be listed");
       }
@@ -127,11 +130,12 @@ export function registerListOrders(server: McpServer, tenant: TenantContext): vo
       const summary =
         page.length === 0
           ? `No orders found (${scope}).`
-          : `Orders ${scope}: ${matchingOrders} match, worth ${matchingRevenue.toFixed(2)} in total. This page shows ${page.length}, newest first:\n` +
+          : `Orders ${scope}: ${matchingOrders} match, worth ${matchingRevenue.toFixed(2)} ${currency} in total. This page shows ${page.length}, newest first:\n` +
             page.map((o) => `- ${o.order_number}, ${o.order_date}, ${o.customer}: ${o.lines} line(s), ${o.units} unit(s), ${o.total.toFixed(2)}`).join("\n") +
             (nextCursor ? "\nMore orders match: call list_orders again with nextCursor to see the next page." : "\nThat's the last page.");
 
       return toolResult(summary, {
+        currency,
         period: { from: from ?? null, to: to ?? null },
         filters: { customer: customer ?? null, product: product ?? null },
         orders: page.map((o) => ({

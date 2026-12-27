@@ -43,7 +43,7 @@ export const WIDGETS = {
   taskStatus: {
     uri: "ui://stockroom/task-status-v1.html",
     name: "Report progress",
-    description: "Shown with generate_sales_report, start_sales_report and get_report_status: a sales report's progress, which updates itself, and then its numbers.",
+    description: "Shown with generate_sales_report and get_report_status: a sales report's progress, which updates itself, and then its numbers.",
     html: taskStatusHtml,
   },
 } as const;

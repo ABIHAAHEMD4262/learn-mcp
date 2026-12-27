@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { forTenant } from "../db/database";
+import { span } from "../guard/trace";
 import { type TenantContext, tenantEnvelope } from "../tenant";
 import { CsvProblem, type CsvRow } from "./csv";
 import { type ImportMessage, ROWS_PER_MESSAGE } from "./message";
@@ -35,7 +36,7 @@ export async function startImport(tenant: TenantContext, rows: CsvRow[]): Promis
   await forTenant(tenant, (query) => query(INSERT_IMPORT_SQL, [tenant.orgId, importId, tenant.userId, rows.length]), "write");
   try {
     // At most 20 messages (1,000 rows); one call may send 100.
-    await env.ORDER_IMPORTS.sendBatch(messages);
+    await span("queue send: import rows", { orgId: tenant.orgId, requestId: tenant.requestId, importId, messages: messages.length }, () => env.ORDER_IMPORTS.sendBatch(messages));
   } catch (error) {
     // Mark it failed, so nobody waits for it. The consumer only saves rows of a running import, so
     // if some messages did get through, they are ignored.

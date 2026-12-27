@@ -1,0 +1,48 @@
+# Step 17: the architecture check, the typecheck and every test, on every push.
+#
+# The tests need a real Postgres, so two secrets of this GitHub repository point at the Neon branch
+# step-17-dev (Settings > Secrets and variables > Actions). Never the deployed branch, step-17.
+#   STEP17_DEV_CONNECTOR_DATABASE_URL   mcp_connector, as CONNECTOR_DATABASE_URL in .dev.vars
+#   STEP17_DEV_MIGRATION_DATABASE_URL   the owner, as MIGRATION_DATABASE_URL in .dev.vars
+# GitHub hides both in the logs, and doesn't give them to pull requests from other people's forks.
+name: Step 17 tests and architecture
+
+on: push
+
+permissions:
+  contents: read
+
+# One run at a time: two runs would write their test companies to the same Neon branch.
+concurrency:
+  group: step-17-ci
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    env:
+      CONNECTOR_DATABASE_URL: ${{ secrets.STEP17_DEV_CONNECTOR_DATABASE_URL }}
+      MIGRATION_DATABASE_URL: ${{ secrets.STEP17_DEV_MIGRATION_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+      - name: The database secrets are there
+        run: |
+          if [ -z "$CONNECTOR_DATABASE_URL" ] || [ -z "$MIGRATION_DATABASE_URL" ]; then
+            echo "Add the two Neon secrets named at the top of this workflow. Without them the cross-tenant tests can't run."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run build:widgets
+      - run: npm run typecheck
+      # Every test, with the cross-tenant suite in test/tenancy/.
+      - run: npx vitest run

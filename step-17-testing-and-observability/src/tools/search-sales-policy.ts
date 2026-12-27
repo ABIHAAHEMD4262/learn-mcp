@@ -6,8 +6,7 @@ import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { MIN_SIMILARITY, embed, toVectorLiteral } from "../search/embed";
 import { POLICY_SEARCH_SQL, type PassageRow, round3 } from "../search/queries";
-import { databaseUnavailable, toolError, toolResult } from "./result";
-import { safeError } from "../guard/log";
+import { databaseUnavailable, serverProblem, toolResult } from "./result";
 
 // Step 08: search the company's sales policies by meaning, and cite or abstain (book lesson 19.14).
 //
@@ -68,8 +67,7 @@ export function registerSearchSalesPolicy(server: McpServer, tenant: TenantConte
         model = result.model;
         vector = result.vectors[0]!;
       } catch (error) {
-        console.error(`embedding error: ${safeError(error)}`);
-        return toolError("The search service could not read the question right now. This is usually temporary: wait a moment and try again.");
+        return serverProblem("embedding error", error, undefined, "The search service could not read the question right now. This is usually temporary: wait a moment and try again.");
       }
       const minimumSimilarity = MIN_SIMILARITY[model] ?? 1;
 

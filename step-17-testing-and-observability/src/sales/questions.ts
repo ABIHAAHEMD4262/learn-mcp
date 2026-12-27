@@ -1,4 +1,4 @@
-// The ten business questions answer_business_question can run. Each one is a fixed SQL query
+// The reviewed queries behind the sales tools. Each one is a fixed SQL query
 // that a person wrote and reviewed. The model only picks a question by name and fills in a date
 // range and a limit; it can never change the SQL.
 //
@@ -29,6 +29,8 @@ export type Question = {
   sql: string;
 };
 
+// The first three belong to get_sales_summary only, and average_order_value also gives it its totals. The rest
+// are the questions of answer_business_question. So each question has one tool (step 17, evals/tool-review.md).
 export const QUESTIONS = {
   monthly_revenue: {
     title: "Revenue by month",
@@ -209,5 +211,7 @@ export const QUESTIONS = {
   },
 } as const satisfies Record<string, Question>;
 
-export type QuestionName = keyof typeof QUESTIONS;
-export const QUESTION_NAMES = Object.keys(QUESTIONS) as [QuestionName, ...QuestionName[]];
+export const QUESTION_NAMES = [
+  "revenue_by_category", "revenue_by_city", "average_order_value", "largest_orders", "slow_movers", "inactive_customers", "price_changes",
+] as const satisfies (keyof typeof QUESTIONS)[];
+export type QuestionName = (typeof QUESTION_NAMES)[number];

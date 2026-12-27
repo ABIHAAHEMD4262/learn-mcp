@@ -2,7 +2,8 @@ import type { CallToolResult, InputRequiredResult, McpServer, ScopeChallengeHand
 import type { TenantContext } from "../tenant";
 import { toolError } from "../tools/result";
 import { refuseReadOverLimit } from "../tools/write-limit";
-import { type AuditResult, audit, safeError } from "./log";
+import { type AuditResult, audit, errorType, ids, logProblem, reasonOf } from "./log";
+import { span } from "./trace";
 import { DATA_IN_DESCRIPTION, asData, problemInInput } from "./text";
 
 // Step 16, prompts 5 and 6: what every tool needs, in one place, so that a new tool can't forget it.
@@ -15,7 +16,7 @@ import { DATA_IN_DESCRIPTION, asData, problemInInput } from "./text";
 
 // Tools whose results hold no text that people typed.
 const OUR_WORDS_ONLY = new Set([
-  "describe_schema", "get_company_settings", "update_company_settings", "start_sales_report", "generate_sales_report",
+  "describe_schema", "get_company_settings", "update_company_settings", "generate_sales_report",
   "approve_report", "invite_member", "remove_member",
 ]);
 
@@ -63,20 +64,26 @@ export function guardTools(server: McpServer, tenant: TenantContext): void {
         description: `${config.description ?? ""}${fromPeople ? DATA_IN_DESCRIPTION : ""}`,
         scopeChallenge: async (context) => {
           const challenge = await config.scopeChallenge?.(context);
-          if (challenge) audit(tenant, name, "no_scope", context.authInfo?.clientId);
+          if (challenge) audit(tenant, name, "no_scope", { app: context.authInfo?.clientId });
           return challenge;
         },
       },
       async (args, ctx) => {
         const app = ctx.http?.authInfo?.clientId;
+        const began = Date.now();
+        // In Workers the clock only moves while the code waits for something, such as the database. So this
+        // is the time spent waiting, which is nearly all of it.
+        const durationMs = () => Date.now() - began;
         try {
-          const result = await run(args, ctx);
-          audit(tenant, name, howItEnded(result), app);
+          const result = await span(`tool: ${name}`, { orgId: tenant.orgId, userId: tenant.userId, requestId: tenant.requestId }, () => run(args, ctx));
+          const ended = howItEnded(result);
+          // Without a reason of its own, the tool said no to what it was asked, such as an unknown name.
+          audit(tenant, name, ended, { app, durationMs: durationMs(), ...(ended === "failed" && { errorType: reasonOf(result) ?? "refused_input" }) });
           return fromPeople && !isQuestion(result) ? asData(result) : result;
         } catch (error) {
-          audit(tenant, name, "failed", app);
+          audit(tenant, name, "failed", { app, durationMs: durationMs(), errorType: errorType(error) });
           // The SDK would put the error's own message in the answer, and that could hold anything.
-          console.error(`${name} error (request ${tenant.requestId}): ${safeError(error)}`);
+          logProblem(`tool ${name}`, error, ids(tenant));
           return toolError("Something went wrong on the server. If this was a change, check whether it was made before trying again.");
         }
       },

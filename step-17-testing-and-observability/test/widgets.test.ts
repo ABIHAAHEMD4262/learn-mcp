@@ -24,7 +24,7 @@ type ToolList = { result?: { tools?: { name: string; _meta?: { ui?: { resourceUr
 const TASK_STATUS = "ui://stockroom/task-status-v1.html";
 
 describe("tools linked to widgets", () => {
-  it.each(["generate_sales_report", "start_sales_report", "get_report_status"])("%s shows the report's progress", async (tool) => {
+  it.each(["generate_sales_report", "get_report_status"])("%s shows the report's progress", async (tool) => {
     const token = await tokenFor(await createUser("Widgets progress"));
     const reply = (await rpc(token, "tools/list")) as ToolList;
     expect(reply.result?.tools?.find((t) => t.name === tool)?._meta?.ui?.resourceUri).toBe(TASK_STATUS);

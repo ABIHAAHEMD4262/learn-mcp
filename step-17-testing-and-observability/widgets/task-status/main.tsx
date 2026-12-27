@@ -5,7 +5,7 @@ import "./task-status.css";
 import { useWidget } from "../shared/useWidget";
 
 // The TaskStatus widget (step 14, prompt 5): the progress of a sales report, and then the report.
-// Shown with generate_sales_report, start_sales_report and get_report_status.
+// Shown with generate_sales_report and get_report_status.
 //
 // It follows the report by itself: it asks get_report_status through the host (app.callServerTool),
 // with the user's own token, so the server checks the company and the person every time. A widget can't

@@ -4,8 +4,7 @@ import { canRead } from "../auth/scopes";
 import { companiesFor } from "../auth/companies";
 import { oneLine } from "../guard/text";
 import type { TenantContext } from "../tenant";
-import { toolError, toolResult } from "./result";
-import { safeError } from "../guard/log";
+import { serverProblem, toolResult } from "./result";
 
 // Which companies the signed-in user belongs to, and which one this connection works in.
 // It never changes the company: a token speaks for one company for its whole life, chosen when the
@@ -45,8 +44,7 @@ export function registerListMyCompanies(server: McpServer, tenant: TenantContext
       try {
         companies = await companiesFor(tenant.userId);
       } catch (error) {
-        console.error(`company list error (org ${tenant.orgId}, request ${tenant.requestId}): ${safeError(error)}`);
-        return toolError("Your companies could not be read just now. This is usually temporary: try again in a moment.");
+        return serverProblem("company list error", error, tenant, "Your companies could not be read just now. This is usually temporary: try again in a moment.");
       }
       const shown = companies.map((c) => ({ name: c.name, role: c.role, current: c.id === tenant.orgId }));
       const summary =

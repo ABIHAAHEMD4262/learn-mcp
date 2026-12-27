@@ -67,6 +67,11 @@ export async function getSettings(tenant: TenantContext): Promise<{ settings: Co
   return { settings, cached: false };
 }
 
+// The currency beside every amount a sales tool returns, so nobody has to ask for the settings too (step 17).
+// It is read in the sales query's own transaction, so an answer never needs a second connection.
+export const Currency = z.string().describe("The currency of every amount in this result, such as USD or PKR.");
+export const currencyOf = async (query: Query, orgId: string): Promise<string> => (await readRow(query, orgId)).currency;
+
 // Changes some settings for the company, in one transaction, then clears the cache. The caller
 // (the tool) has already checked that the user is an admin; the policy makes sure only this
 // company's row can be written.

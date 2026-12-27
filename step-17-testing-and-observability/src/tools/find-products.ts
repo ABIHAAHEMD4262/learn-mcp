@@ -6,8 +6,7 @@ import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/database";
 import { MIN_SIMILARITY, embed, toVectorLiteral } from "../search/embed";
 import { PRODUCT_SEARCH_SQL, type ProductRow, round3 } from "../search/queries";
-import { databaseUnavailable, toolError, toolResult } from "./result";
-import { safeError } from "../guard/log";
+import { databaseUnavailable, serverProblem, toolResult } from "./result";
 
 // Step 08: find the company's products by what they are for, not by their exact name
 // ("something to wipe a table" finds the all-purpose cleaner). Same steps as search_sales_policy:
@@ -69,8 +68,7 @@ export function registerFindProducts(server: McpServer, tenant: TenantContext): 
         model = result.model;
         vector = result.vectors[0]!;
       } catch (error) {
-        console.error(`embedding error: ${safeError(error)}`);
-        return toolError("The search service could not read the request right now. This is usually temporary: wait a moment and try again.");
+        return serverProblem("embedding error", error, undefined, "The search service could not read the request right now. This is usually temporary: wait a moment and try again.");
       }
       const minimumSimilarity = MIN_SIMILARITY[model] ?? 1;
 

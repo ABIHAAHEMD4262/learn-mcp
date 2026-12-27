@@ -42,6 +42,9 @@ export default defineConfig({
 		// Turns on Workers Logs, so you can see each request in the Cloudflare dashboard.
 		observability: {
 			enabled: true,
+			// Step 17: traces, with the spans of src/guard/trace.ts. Every request is kept, because this
+			// server is small. A busy one would keep a part of them (headSamplingRate).
+			traces: { enabled: true, headSamplingRate: 1 },
 		},
 		env: {
 			// Not secret: the Worker's public origin. Better Auth uses it as the token issuer, and

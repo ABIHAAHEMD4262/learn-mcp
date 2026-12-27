@@ -66,13 +66,12 @@ describe("the tool list", () => {
       "open_order_form",
       "remove_member",
       "search_sales_policy",
-      "start_sales_report",
       "submit_draft",
       "update_company_playbook",
       "update_company_settings",
       "view_draft",
     ]);
-    const writers = new Set(["start_sales_report", "generate_sales_report", "approve_report", "add_policy_document", "bulk_import_orders", "create_order", "update_company_playbook", "update_company_settings", "invite_member", "remove_member", "add_to_draft", "clear_draft", "submit_draft"]);
+    const writers = new Set(["generate_sales_report", "approve_report", "add_policy_document", "bulk_import_orders", "create_order", "update_company_playbook", "update_company_settings", "invite_member", "remove_member", "add_to_draft", "clear_draft", "submit_draft"]);
     for (const tool of tools) expect(tool.annotations?.readOnlyHint, tool.name).toBe(!writers.has(tool.name));
   });
 
@@ -108,17 +107,20 @@ describe("answer_business_question", () => {
     expect(summary).toEqual({ orders: DEMO_ORDERS, revenue: DEMO_REVENUE, average_order_value: 75.93 });
   });
 
+  // Step 17: these three questions moved to get_sales_summary, so each question has one tool.
+  const groups = async (args: Record<string, unknown>) => data(await call(danaToken, "get_sales_summary", args)).groups as Record<string, unknown>[];
+
   it("monthly revenue adds up to the same total, one row per month", async () => {
-    const months = rows(await ask(danaToken, { question: "monthly_revenue" }));
+    const months = await groups({ groupBy: "month" });
     expect(months).toHaveLength(12);
     const total = months.reduce((sum, m) => sum + Number(m.revenue), 0);
     expect(Math.round(total * 100) / 100).toBe(DEMO_REVENUE);
   });
 
   it("respects the date range and the limit", async () => {
-    const march = rows(await ask(danaToken, { question: "monthly_revenue", from: "2026-03-01", to: "2026-03-31" }));
+    const march = await groups({ groupBy: "month", from: "2026-03-01", to: "2026-03-31" });
     expect(march).toEqual([{ month: "2026-03", orders: 22, revenue: 1475.73 }]);
-    const top = rows(await ask(danaToken, { question: "top_products", limit: 3 }));
+    const top = await groups({ groupBy: "product", top: 3 });
     expect(top.map((r) => r.product)).toEqual(["LED bulb (4 pack)", "Coffee beans (1 kg)", "Paper towels (12 pack)"]);
   });
 
@@ -135,21 +137,39 @@ describe("answer_business_question", () => {
     ]);
   });
 
-  it("answers every one of the ten questions without an error", async () => {
+  it("answers every one of the seven questions without an error", async () => {
     const names = [
-      "monthly_revenue", "top_products", "best_customers", "revenue_by_category", "revenue_by_city",
+      "revenue_by_category", "revenue_by_city",
       "average_order_value", "largest_orders", "slow_movers", "inactive_customers", "price_changes",
     ];
     for (const question of names) data(await ask(danaToken, { question }));
   });
 
+  it("leaves the questions of get_sales_summary to that tool, and names it", async () => {
+    for (const question of ["monthly_revenue", "top_products", "best_customers"]) {
+      const reply = await ask(danaToken, { question });
+      expect(reply.result?.isError ?? Boolean(reply.error), question).toBe(true);
+    }
+    const tools = (await rpc(danaToken, "tools/list")).result?.tools ?? [];
+    expect(tools.find((t) => t.name === "answer_business_question")?.description).toMatch(/use get_sales_summary for those/);
+  });
+
+  it("every sales answer names its currency, in words and in data", async () => {
+    for (const [tool, args] of [["get_sales_summary", { groupBy: "month" }], ["list_orders", {}], ["answer_business_question", { question: "largest_orders" }]] as const) {
+      const reply = await call(danaToken, tool, args);
+      const currency = data(reply).currency as string;
+      expect(currency, tool).toMatch(/^[A-Z]{3}$/);
+      expect(reply.result?.content?.[0]?.text, tool).toContain(currency);
+    }
+  });
+
   it("refuses an unknown question, a backwards range and a bad date, with errors that say how to fix them", async () => {
     const unknown = await ask(danaToken, { question: "DROP TABLE orders" });
-    expect(JSON.stringify(unknown)).toMatch(/monthly_revenue/);
-    const backwards = await ask(danaToken, { question: "monthly_revenue", from: "2026-05-01", to: "2026-04-01" });
+    expect(JSON.stringify(unknown)).toMatch(/revenue_by_category/);
+    const backwards = await ask(danaToken, { question: "average_order_value", from: "2026-05-01", to: "2026-04-01" });
     expect(backwards.result?.isError).toBe(true);
     expect(backwards.result?.content?.[0]?.text).toMatch(/backwards/);
-    const badDate = await ask(danaToken, { question: "monthly_revenue", from: "March 2026" });
+    const badDate = await ask(danaToken, { question: "average_order_value", from: "March 2026" });
     expect(JSON.stringify(badDate)).toMatch(/YYYY-MM-DD/);
   });
 });
@@ -182,8 +202,11 @@ describe("tenant isolation: another company sees none of the demo company's sale
   it("Erin gets zero orders and empty rankings", async () => {
     const [summary] = rows(await ask(erinToken, { question: "average_order_value" }));
     expect(summary).toEqual({ orders: 0, revenue: 0, average_order_value: 0 });
-    for (const question of ["monthly_revenue", "top_products", "best_customers", "price_changes"]) {
+    for (const question of ["revenue_by_category", "largest_orders", "price_changes"]) {
       expect(rows(await ask(erinToken, { question })), question).toEqual([]);
+    }
+    for (const groupBy of ["month", "product", "customer"]) {
+      expect(data(await call(erinToken, "get_sales_summary", { groupBy })).groups, groupBy).toEqual([]);
     }
   });
 

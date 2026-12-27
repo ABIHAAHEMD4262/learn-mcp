@@ -6,16 +6,15 @@ import { sendApproval } from "../reports/approve";
 import { reportName } from "../reports/period";
 import { type ReportStatus, readReportStatus } from "../reports/status";
 import type { TenantContext } from "../tenant";
-import { databaseUnavailable, toolError, toolResult } from "./result";
+import { databaseUnavailable, serverProblem, toolError, toolResult } from "./result";
 import { refuseOverLimit } from "./write-limit";
-import { safeError } from "../guard/log";
 
 // Step 13, prompt 5: an admin approves a report that is waiting. This only sends the approval to the
 // Workflow run. The run publishes the report, after checking everyone's rights again.
 
 const Input = z.object({
   runId: z
-    .uuid({ error: "A run ID looks like 3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f. start_sales_report or generate_sales_report returned it." })
+    .uuid({ error: "A run ID looks like 3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f. generate_sales_report returned it." })
     .describe("The run ID of the report to approve. Never guess it: ask the user which report they mean."),
   confirmationToken,
 });
@@ -80,8 +79,7 @@ export function registerApproveReport(server: McpServer, tenant: TenantContext):
       try {
         await sendApproval(tenant, runId);
       } catch (error) {
-        console.error(`workflow error: ${safeError(error)}`);
-        return toolError("The approval could not be delivered, so the report is not published. Wait a moment and approve it again. If that keeps failing, start a new report.");
+        return serverProblem("workflow error", error, undefined, "The approval could not be delivered, so the report is not published. Wait a moment and approve it again. If that keeps failing, start a new report.");
       }
       return toolResult(
         `Approval sent. ${reportName(status.period)} will be published in a few seconds: check with get_report_status.`,
