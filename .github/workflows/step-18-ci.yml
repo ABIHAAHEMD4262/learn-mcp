@@ -9,7 +9,7 @@
 #
 # Secrets of this repository (Settings > Secrets and variables > Actions):
 #   STEP18_DEV_CONNECTOR_DATABASE_URL, STEP18_DEV_MIGRATION_DATABASE_URL   the Neon branch step-18-dev
-#   STEP18_CLOUDFLARE_API_TOKEN, STEP18_CLOUDFLARE_ACCOUNT_ID              the deploys
+#   STEP_18_CLOUFARE_API_TOKEN (spelled like this in the settings), STEP18_CLOUDFLARE_ACCOUNT_ID   the deploys
 #   STEP18_STAGING_ALICE_PASSWORD, STEP18_STAGING_BOB_PASSWORD             two made-up people on staging
 #   ANTHROPIC_API_KEY                                               the evals
 # The environment "step-18-production" (Settings > Environments) has Abiha as its required reviewer.
@@ -140,7 +140,7 @@ jobs:
           cp -r ../builds/staging/v1 .cloudflare/output/v1
           npx cf deploy --prebuilt --mode staging --no-provision --message "Commit ${GITHUB_SHA::7}"
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.STEP18_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STEP_18_CLOUFARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STEP18_CLOUDFLARE_ACCOUNT_ID }}
       - name: Sign in as Alice and Bob
         run: npm run login:staging
@@ -205,5 +205,5 @@ jobs:
         env:
           # Through the environment, never pasted into the script: the version is typed by a person.
           VERSION: ${{ inputs.version }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.STEP18_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STEP_18_CLOUFARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.STEP18_CLOUDFLARE_ACCOUNT_ID }}
